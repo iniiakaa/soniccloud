@@ -1,30 +1,175 @@
 "use client";
-import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
+import Link from "next/link";
+import {
+  Maximize2,
+  Mic2,
+  Pause,
+  Play,
+  Radio,
+  SkipBack,
+  SkipForward,
+  Volume2,
+} from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
+import { FullScreenPlayer } from "@/components/full-screen-player";
 import { formatDuration } from "@/lib/format";
 
 export function AudioPlayer() {
-  const { current, isPlaying, toggle, currentTime, duration, seek } = usePlayer();
-  if (!current) return null;
+  const {
+    current,
+    isPlaying,
+    toggle,
+    next,
+    previous,
+    currentTime,
+    duration,
+    seek,
+    volume,
+    setVolume,
+    setFullScreenOpen,
+    party,
+    partyConnected,
+  } = usePlayer();
+
+  if (!current && !party) return null;
+
+  const coverSrc =
+    current?.thumbnailUrl ||
+    (current && !current.id.startsWith("yt:") ? `/api/songs/${current.id}/cover` : "");
+
   return (
-    <div className="player-bar">
-      <div className="player-track">
-        <div className="mini-cover">♫</div>
-        <div className="min-w-0"><div className="truncate font-semibold">{current.title}</div><div className="truncate text-xs text-muted">{current.artist}</div></div>
-      </div>
-      <div className="player-controls">
-        <div className="flex items-center gap-5">
-          <button className="icon-button" aria-label="Sebelumnya"><SkipBack size={17}/></button>
-          <button className="play-button" onClick={toggle} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button>
-          <button className="icon-button" aria-label="Berikutnya"><SkipForward size={17}/></button>
+    <>
+      <div className="player-dock">
+        <div className="player-bar" role="region" aria-label="Pemutar Musik">
+          <div className="player-transport">
+            <button
+              className="transport-btn"
+              onClick={previous}
+              disabled={!current}
+              aria-label="Sebelumnya"
+            >
+              <SkipBack size={18} fill="currentColor" />
+            </button>
+            <button
+              className="play-button"
+              onClick={toggle}
+              disabled={!current}
+              aria-label={isPlaying ? "Pause" : "Play"}
+            >
+              {isPlaying ? (
+                <Pause size={16} fill="currentColor" />
+              ) : (
+                <Play size={16} fill="currentColor" />
+              )}
+            </button>
+            <button
+              className="transport-btn"
+              onClick={next}
+              disabled={!current}
+              aria-label="Berikutnya"
+            >
+              <SkipForward size={18} fill="currentColor" />
+            </button>
+          </div>
+
+          <div className="player-lcd">
+            <button
+              type="button"
+              className="lcd-art lcd-art-btn"
+              disabled={!current}
+              onClick={() => current && setFullScreenOpen(true)}
+              aria-label="Perbesar player & lihat lirik"
+              title="Perbesar player & lihat lirik"
+            >
+              {coverSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={coverSrc}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              ) : (
+                <span className="text-xs text-muted">♫</span>
+              )}
+              {current && (
+                <span className="lcd-expand-badge" aria-hidden="true">
+                  <Maximize2 size={13} />
+                </span>
+              )}
+            </button>
+            <div className="lcd-meta">
+              <button
+                type="button"
+                disabled={!current}
+                onClick={() => current && setFullScreenOpen(true)}
+                className="truncate text-left lcd-title hover:underline"
+              >
+                {current ? current.title : `Party ${party?.code}`}
+              </button>
+              <div className="truncate lcd-artist">
+                {current ? current.artist : "Belum ada lagu diputar"}
+              </div>
+            </div>
+            <div className="lcd-scrubber">
+              <span>{formatDuration(currentTime)}</span>
+              <input
+                aria-label="Posisi lagu"
+                type="range"
+                min={0}
+                max={Math.max(duration || current?.durationSeconds || 1, 1)}
+                value={Math.min(currentTime, duration || current?.durationSeconds || 0)}
+                onChange={(e) => seek(Number(e.target.value))}
+                disabled={!current}
+              />
+              <span>{formatDuration(duration || current?.durationSeconds || 0)}</span>
+            </div>
+          </div>
+
+          <div className="player-volume">
+            {party && (
+              <Link href="/party" className="status-pill" title="Buka ruang Listen Together">
+                <Radio size={12} className="mr-1" />
+                {partyConnected ? `Party ${party.code}` : `Sync ${party.code}`}
+              </Link>
+            )}
+            <button
+              className="transport-btn"
+              disabled={!current}
+              onClick={() => setFullScreenOpen(true)}
+              aria-label="Lirik & Layar Penuh"
+              title="Buka player & lirik"
+            >
+              <Mic2 size={16} />
+            </button>
+            <button
+              className="transport-btn"
+              disabled={!current}
+              onClick={() => setFullScreenOpen(true)}
+              aria-label="Perbesar player"
+              title="Perbesar player"
+            >
+              <Maximize2 size={15} />
+            </button>
+            <div className="hidden md:flex items-center gap-1.5 pl-1">
+              <Volume2 size={15} />
+              <input
+                aria-label="Volume"
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                className="w-16 accent-[#fa586a] cursor-pointer"
+              />
+            </div>
+          </div>
         </div>
-        <div className="progress-row">
-          <span>{formatDuration(currentTime)}</span>
-          <input aria-label="Posisi lagu" type="range" min={0} max={Math.max(duration, 1)} value={Math.min(currentTime, duration || 0)} onChange={(e) => seek(Number(e.target.value))}/>
-          <span>{formatDuration(duration || current.durationSeconds)}</span>
-        </div>
       </div>
-      <div className="player-volume"><Volume2 size={17}/><span className="text-xs text-muted">SonicCloud</span></div>
-    </div>
+      <FullScreenPlayer />
+    </>
   );
 }

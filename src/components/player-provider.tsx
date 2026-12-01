@@ -2,81 +2,977 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import {
+  ClockTracker,
+  computePlayheadMs,
+  getOrCreateDeviceId,
+  getPartyWebSocketUrl,
+} from "@/lib/party/clock";
+import type {
+  PartyMemberView,
+  PartySnapshot,
+  PartyStateWire,
+  PartyTrack,
+} from "@/lib/party/types";
+import { loadYouTubeIframeApi, type YTPlayerInstance } from "@/lib/youtube-iframe";
 
-type Track = { id: string; title: string; artist: string; durationSeconds: number };
+export type Track = {
+  id: string;
+  title: string;
+  artist: string;
+  durationSeconds: number;
+  genre?: { name: string } | string;
+  sourceType?: string;
+  youtubeVideoId?: string | null;
+  thumbnailUrl?: string | null;
+};
+
+type PartyCreds = { code: string; token: string };
+
 type PlayerContextValue = {
   current: Track | null;
+  queue: Track[];
+  queueIndex: number;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
+  volume: number;
+  setVolume: (value: number) => void;
+  fullScreenOpen: boolean;
+  setFullScreenOpen: (open: boolean) => void;
   play: (track: Track) => void;
+  playQueue: (tracks: Track[], startIndex?: number) => void;
+  playQueueIndex: (index: number) => void;
+  addToQueue: (track: Track) => void;
+  next: () => void;
+  previous: () => void;
   toggle: () => void;
   seek: (value: number) => void;
   audioRef: RefObject<HTMLAudioElement | null>;
+
+  // Listen Together / Party Sync
+  party: PartySnapshot | null;
+  partyMember: PartyMemberView | null;
+  partyConnected: boolean;
+  partyError: string;
+  clockRttMs: number | null;
+  createParty: (maxMembers?: number) => Promise<string | null>;
+  joinParty: (rawCode: string, existingToken?: string) => Promise<boolean>;
+  leaveParty: () => Promise<void>;
+  sendPartyControl: (action: string, payload?: Record<string, unknown>) => void;
 };
 
+const PARTY_STORAGE_KEY = "soniccloud_active_party";
+const DRIFT_TOLERANCE_SEC = 0.55;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const PlayerContext = createContext<PlayerContextValue | null>(null);
+
 export function usePlayer() {
   const value = useContext(PlayerContext);
   if (!value) throw new Error("usePlayer must be used inside PlayerProvider");
   return value;
 }
 
+function getTrackVideoId(track: Track | null): string {
+  if (!track) return "";
+  if (track.youtubeVideoId) return track.youtubeVideoId;
+  if (track.id.startsWith("yt:")) return track.id.slice(3);
+  return "";
+}
+
+function isYouTubeTrack(track: Track | null): boolean {
+  if (!track) return false;
+  return track.sourceType === "YOUTUBE" || Boolean(getTrackVideoId(track));
+}
+
+function toPartyTrack(track: Track): PartyTrack {
+  const genre = typeof track.genre === "string" ? track.genre : track.genre?.name ?? null;
+  const videoId = getTrackVideoId(track);
+  return {
+    songId: track.id,
+    sourceType: videoId ? "YOUTUBE" : "UPLOAD",
+    videoId: videoId || null,
+    title: track.title,
+    artist: track.artist,
+    genre,
+    thumbnailUrl: track.thumbnailUrl ?? (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null),
+    durationMs: track.durationSeconds > 0 ? track.durationSeconds * 1000 : null,
+  };
+}
+
+function fromPartyTrack(pt: PartyTrack): Track {
+  return {
+    id: pt.songId,
+    title: pt.title,
+    artist: pt.artist,
+    durationSeconds: pt.durationMs ? Math.round(pt.durationMs / 1000) : 0,
+    genre: pt.genre ?? undefined,
+    sourceType: pt.sourceType || (pt.videoId ? "YOUTUBE" : "UPLOAD"),
+    youtubeVideoId: pt.videoId ?? null,
+    thumbnailUrl: pt.thumbnailUrl ?? null,
+  };
+}
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const ytContainerRef = useRef<HTMLDivElement>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const ytReadyRef = useRef(false);
+  const pendingYtLoadRef = useRef<{ videoId: string; startSec: number; autoplay: boolean } | null>(null);
+
   const [current, setCurrent] = useState<Track | null>(null);
+  const [queue, setQueue] = useState<Track[]>([]);
+  const [queueIndex, setQueueIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [volume, setVolumeState] = useState(0.85);
+  const [fullScreenOpen, setFullScreenOpen] = useState(false);
   const lastSaved = useRef("");
+  const volumeRef = useRef(0.85);
 
-  const saveHistory = useCallback((track: Track | null = current) => {
-    const audio = audioRef.current;
-    if (!track || !audio || audio.currentTime < 3 || lastSaved.current === track.id) return;
-    lastSaved.current = track.id;
-    fetch("/api/history", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ songId: track.id, listenedSeconds: Math.floor(audio.currentTime) }),
-    }).catch(() => undefined);
-  }, [current]);
+  // Party sync state
+  const [party, setParty] = useState<PartySnapshot | null>(null);
+  const [partyMember, setPartyMember] = useState<PartyMemberView | null>(null);
+  const [partyConnected, setPartyConnected] = useState(false);
+  const [partyError, setPartyError] = useState("");
+  const [clockRttMs, setClockRttMs] = useState<number | null>(null);
 
-  const play = useCallback((track: Track) => {
-    if (current && current.id !== track.id) saveHistory(current);
-    lastSaved.current = "";
-    setCurrent(track);
-    setIsPlaying(true);
-    setCurrentTime(0);
-  }, [current, saveHistory]);
+  const wsRef = useRef<WebSocket | null>(null);
+  const credsRef = useRef<PartyCreds | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const intentionalCloseRef = useRef(false);
+  const connectPartySocketRef = useRef<(code: string, token: string) => void>(() => {});
+  const clockRef = useRef(new ClockTracker());
+  const lastSeqRef = useRef(-1);
+  const lastQueueSeqRef = useRef(-1);
+  const leadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeMediaKeyRef = useRef<string>("");
+
+  const currentRef = useRef<Track | null>(null);
+  const queueRef = useRef<Track[]>([]);
+  const queueIndexRef = useRef<number>(-1);
+  const partyRef = useRef<PartySnapshot | null>(null);
+  const partyConnectedRef = useRef(false);
+  const partyMemberRef = useRef<PartyMemberView | null>(null);
 
   useEffect(() => {
-    if (!current || !audioRef.current) return;
-    const audio = audioRef.current;
-    audio.src = `/api/songs/${current.id}/stream`;
-    audio.load();
-    audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    currentRef.current = current;
   }, [current]);
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+  useEffect(() => {
+    queueIndexRef.current = queueIndex;
+  }, [queueIndex]);
+  useEffect(() => {
+    partyRef.current = party;
+  }, [party]);
+  useEffect(() => {
+    partyConnectedRef.current = partyConnected;
+  }, [partyConnected]);
+  useEffect(() => {
+    partyMemberRef.current = partyMember;
+  }, [partyMember]);
 
-  const toggle = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || !current) return;
-    if (audio.paused) audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-    else { saveHistory(current); audio.pause(); }
-  }, [current, saveHistory]);
-
-  const seek = useCallback((value: number) => {
-    if (audioRef.current) audioRef.current.currentTime = value;
+  const sendRawWS = useCallback((payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(payload));
+    return true;
   }, []);
 
+  const sendPartyControl = useCallback(
+    (action: string, payload: Record<string, unknown> = {}) => {
+      if (!sendRawWS({ type: "control", action, ...payload })) {
+        setPartyError("Koneksi party belum siap.");
+      }
+    },
+    [sendRawWS],
+  );
+
+  const getActiveTimeSec = useCallback((track: Track | null = currentRef.current): number => {
+    if (isYouTubeTrack(track) && ytPlayerRef.current && ytReadyRef.current) {
+      return ytPlayerRef.current.getCurrentTime() || 0;
+    }
+    return audioRef.current?.currentTime || 0;
+  }, []);
+
+  const saveHistory = useCallback(
+    (track: Track | null = currentRef.current) => {
+      if (!track || !UUID_REGEX.test(track.id)) return;
+      const sec = getActiveTimeSec(track);
+      if (sec < 3 || lastSaved.current === track.id) return;
+      lastSaved.current = track.id;
+      fetch("/api/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          songId: track.id,
+          listenedSeconds: Math.floor(sec),
+        }),
+      }).catch(() => undefined);
+    },
+    [getActiveTimeSec],
+  );
+
+  const playLocalTrack = useCallback(
+    (track: Track) => {
+      if (currentRef.current && currentRef.current.id !== track.id) saveHistory(currentRef.current);
+      lastSaved.current = "";
+      setCurrent(track);
+      setIsPlaying(true);
+      setCurrentTime(0);
+    },
+    [saveHistory],
+  );
+
+  const handleTrackEnded = useCallback(() => {
+    const cur = currentRef.current;
+    saveHistory(cur);
+    if (partyRef.current && partyConnectedRef.current) {
+      if (partyMemberRef.current?.isHost && queueIndexRef.current + 1 < queueRef.current.length) {
+        sendPartyControl("next");
+      } else {
+        setIsPlaying(false);
+      }
+      return;
+    }
+    if (queueIndexRef.current + 1 < queueRef.current.length) {
+      const nextIdx = queueIndexRef.current + 1;
+      setQueueIndex(nextIdx);
+      playLocalTrack(queueRef.current[nextIdx]);
+    } else {
+      setIsPlaying(false);
+    }
+  }, [playLocalTrack, saveHistory, sendPartyControl]);
+
+  const ensureYouTubePlayer = useCallback(
+    (videoId: string, startSec: number, autoplay: boolean) => {
+      pendingYtLoadRef.current = { videoId, startSec, autoplay };
+
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        if (autoplay) {
+          ytPlayerRef.current.loadVideoById({ videoId, startSeconds: startSec });
+        } else {
+          ytPlayerRef.current.cueVideoById({ videoId, startSeconds: startSec });
+        }
+        return;
+      }
+
+      if (ytPlayerRef.current) return;
+
+      loadYouTubeIframeApi()
+        .then((YT) => {
+          if (!ytContainerRef.current || ytPlayerRef.current) return;
+          const mount = document.createElement("div");
+          ytContainerRef.current.innerHTML = "";
+          ytContainerRef.current.appendChild(mount);
+
+          const initial = pendingYtLoadRef.current ?? { videoId, startSec, autoplay };
+          ytPlayerRef.current = new YT.Player(mount, {
+            width: 220,
+            height: 124,
+            videoId: initial.videoId,
+            playerVars: {
+              autoplay: initial.autoplay ? 1 : 0,
+              controls: 1,
+              playsinline: 1,
+              rel: 0,
+              modestbranding: 1,
+              start: Math.floor(initial.startSec),
+            },
+            events: {
+              onReady: () => {
+                ytReadyRef.current = true;
+                ytPlayerRef.current?.setVolume(Math.round(volumeRef.current * 100));
+                const pending = pendingYtLoadRef.current;
+                if (pending && ytPlayerRef.current) {
+                  if (pending.autoplay) {
+                    ytPlayerRef.current.loadVideoById({
+                      videoId: pending.videoId,
+                      startSeconds: pending.startSec,
+                    });
+                  } else {
+                    ytPlayerRef.current.cueVideoById({
+                      videoId: pending.videoId,
+                      startSeconds: pending.startSec,
+                    });
+                  }
+                }
+              },
+              onStateChange: (event) => {
+                if (event.data === 1) {
+                  setIsPlaying(true);
+                  const d = ytPlayerRef.current?.getDuration() || 0;
+                  if (d > 0) setDuration(d);
+                } else if (event.data === 2 || event.data === 5) {
+                  setIsPlaying(false);
+                } else if (event.data === 0) {
+                  handleTrackEnded();
+                }
+              },
+            },
+          });
+        })
+        .catch(() => setPartyError("Gagal memuat YouTube Player."));
+    },
+    [handleTrackEnded],
+  );
+
+  // Poll YouTube player progress while active
+  useEffect(() => {
+    if (!isYouTubeTrack(current)) return;
+    const timer = setInterval(() => {
+      const player = ytPlayerRef.current;
+      if (!player || !ytReadyRef.current) return;
+      const t = player.getCurrentTime();
+      const d = player.getDuration();
+      if (Number.isFinite(t)) setCurrentTime(t);
+      if (Number.isFinite(d) && d > 0) setDuration(d);
+    }, 300);
+    return () => clearInterval(timer);
+  }, [current]);
+
+  const clearLeadTimer = () => {
+    if (leadTimerRef.current) {
+      clearTimeout(leadTimerRef.current);
+      leadTimerRef.current = null;
+    }
+  };
+
+  const pauseAllEngines = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      ytPlayerRef.current.pauseVideo();
+    }
+  }, []);
+
+  const applyAuthoritativeState = useCallback(
+    (state: PartyStateWire) => {
+      clearLeadTimer();
+      const audio = audioRef.current;
+
+      if (!state.track) {
+        activeMediaKeyRef.current = "";
+        setCurrent(null);
+        setIsPlaying(false);
+        setCurrentTime(0);
+        pauseAllEngines();
+        if (audio) audio.removeAttribute("src");
+        return;
+      }
+
+      const mapped = fromPartyTrack(state.track);
+      setCurrent(mapped);
+      setQueueIndex(state.queueIndex);
+
+      const serverNow = clockRef.current.serverNow();
+      const targetSec = computePlayheadMs(state, serverNow) / 1000;
+      const ytVideoId = getTrackVideoId(mapped);
+
+      if (ytVideoId) {
+        if (audio) audio.pause();
+        const mediaKey = `yt:${ytVideoId}`;
+        const changed = activeMediaKeyRef.current !== mediaKey;
+        activeMediaKeyRef.current = mediaKey;
+
+        if (!state.isPlaying) {
+          if (changed) {
+            ensureYouTubePlayer(ytVideoId, targetSec, false);
+          } else if (ytPlayerRef.current && ytReadyRef.current) {
+            ytPlayerRef.current.pauseVideo();
+            if (Math.abs((ytPlayerRef.current.getCurrentTime() || 0) - targetSec) > DRIFT_TOLERANCE_SEC) {
+              ytPlayerRef.current.seekTo(targetSec, true);
+            }
+          }
+          setCurrentTime(targetSec);
+          setIsPlaying(false);
+          return;
+        }
+
+        const waitMs = state.anchorMs - serverNow;
+        const startYt = () => {
+          const freshTarget = computePlayheadMs(state, clockRef.current.serverNow()) / 1000;
+          if (changed || !ytPlayerRef.current || !ytReadyRef.current) {
+            ensureYouTubePlayer(ytVideoId, freshTarget, true);
+          } else {
+            if (Math.abs((ytPlayerRef.current.getCurrentTime() || 0) - freshTarget) > DRIFT_TOLERANCE_SEC) {
+              ytPlayerRef.current.seekTo(freshTarget, true);
+            }
+            ytPlayerRef.current.playVideo();
+          }
+          setIsPlaying(true);
+        };
+
+        if (waitMs > 30) {
+          if (changed) ensureYouTubePlayer(ytVideoId, targetSec, false);
+          else if (ytPlayerRef.current && ytReadyRef.current) ytPlayerRef.current.pauseVideo();
+          setCurrentTime(targetSec);
+          leadTimerRef.current = setTimeout(startYt, waitMs);
+        } else {
+          startYt();
+        }
+        return;
+      }
+
+      // UPLOAD MP3 playback path
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        ytPlayerRef.current.pauseVideo();
+      }
+      if (!audio) return;
+
+      const mediaKey = `upload:${state.track.songId}`;
+      if (activeMediaKeyRef.current !== mediaKey) {
+        activeMediaKeyRef.current = mediaKey;
+        audio.src = `/api/songs/${state.track.songId}/stream`;
+        audio.load();
+      }
+
+      if (!state.isPlaying) {
+        audio.pause();
+        if (Math.abs(audio.currentTime - targetSec) > DRIFT_TOLERANCE_SEC) {
+          audio.currentTime = targetSec;
+        }
+        setCurrentTime(targetSec);
+        setIsPlaying(false);
+        return;
+      }
+
+      const waitMs = state.anchorMs - serverNow;
+      const startAudio = () => {
+        const freshTarget = computePlayheadMs(state, clockRef.current.serverNow()) / 1000;
+        if (Math.abs(audio.currentTime - freshTarget) > DRIFT_TOLERANCE_SEC) {
+          audio.currentTime = freshTarget;
+        }
+        audio
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => setIsPlaying(false));
+      };
+
+      if (waitMs > 25) {
+        audio.pause();
+        audio.currentTime = targetSec;
+        setCurrentTime(targetSec);
+        leadTimerRef.current = setTimeout(startAudio, waitMs);
+      } else {
+        startAudio();
+      }
+    },
+    [ensureYouTubePlayer, pauseAllEngines],
+  );
+
+  const disconnectPartySocket = useCallback(() => {
+    clearLeadTimer();
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    intentionalCloseRef.current = true;
+    if (wsRef.current) {
+      wsRef.current.onclose = null;
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setPartyConnected(false);
+  }, []);
+
+  const connectPartySocket = useCallback(
+    (code: string, token: string) => {
+      disconnectPartySocket();
+      intentionalCloseRef.current = false;
+      credsRef.current = { code, token };
+      lastSeqRef.current = -1;
+      lastQueueSeqRef.current = -1;
+      setPartyError("");
+
+      clockRef.current.syncOnce().then(() => setClockRttMs(clockRef.current.rttMs));
+
+      const wsUrl = getPartyWebSocketUrl(code);
+      const ws = new WebSocket(wsUrl, ["soniccloud.v1", `soniccloud.token.${token}`]);
+      wsRef.current = ws;
+
+      let pingTimer: ReturnType<typeof setInterval> | null = null;
+
+      ws.onopen = () => {
+        reconnectAttemptRef.current = 0;
+        setPartyConnected(true);
+        setPartyError("");
+        ws.send(JSON.stringify({ type: "ping", clientMs: Date.now() }));
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping", clientMs: Date.now() }));
+          }
+        }, 15_000);
+      };
+
+      ws.onmessage = (event) => {
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(String(event.data)) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        const type = String(msg.type || "");
+        if (type === "pong") {
+          const clientMs = Number(msg.clientMs);
+          const serverMs = Number(msg.serverMs);
+          if (Number.isFinite(clientMs) && Number.isFinite(serverMs)) {
+            clockRef.current.recordSample(clientMs, serverMs, Date.now());
+            setClockRttMs(clockRef.current.rttMs);
+          }
+          return;
+        }
+
+        if (type === "welcome") {
+          const snap = msg.party as PartySnapshot;
+          const you = msg.you as PartyMemberView;
+          lastSeqRef.current = snap.state.seq;
+          lastQueueSeqRef.current = snap.state.queueSeq;
+          setParty(snap);
+          setPartyMember(you);
+          setQueue(snap.queue.map(fromPartyTrack));
+          setQueueIndex(snap.state.queueIndex);
+          applyAuthoritativeState(snap.state);
+          return;
+        }
+
+        if (type === "state") {
+          const state = msg.state as PartyStateWire;
+          if (state.seq < lastSeqRef.current) return;
+          lastSeqRef.current = state.seq;
+          if (state.queueSeq !== lastQueueSeqRef.current) {
+            ws.send(JSON.stringify({ type: "syncQueue" }));
+          }
+          setParty((prev) => (prev ? { ...prev, state } : prev));
+          applyAuthoritativeState(state);
+          return;
+        }
+
+        if (type === "queue") {
+          const q = (msg.queue as PartyTrack[]) || [];
+          const qIdx = Number(msg.queueIndex ?? -1);
+          const qSeq = Number(msg.queueSeq ?? 0);
+          lastQueueSeqRef.current = qSeq;
+          setQueue(q.map(fromPartyTrack));
+          setQueueIndex(qIdx);
+          setParty((prev) => (prev ? { ...prev, queue: q } : prev));
+          return;
+        }
+
+        if (type === "members") {
+          const members = (msg.members as PartyMemberView[]) || [];
+          const hostMemberId = String(msg.hostMemberId || "");
+          const hostOnlyControl = Boolean(msg.hostOnlyControl);
+          const maxMembers = Number(msg.maxMembers || 5);
+          setParty((prev) =>
+            prev ? { ...prev, members, hostMemberId, hostOnlyControl, maxMembers } : prev,
+          );
+          setPartyMember((prev) => {
+            if (!prev) return prev;
+            return members.find((m) => m.memberId === prev.memberId) || prev;
+          });
+          return;
+        }
+
+        if (type === "error") {
+          setPartyError(String(msg.message || "Terjadi kesalahan party."));
+          return;
+        }
+
+        if (type === "bye") {
+          const reason = String(msg.reason || "");
+          if (reason === "kicked" || reason === "expired" || reason === "left") {
+            window.sessionStorage.removeItem(PARTY_STORAGE_KEY);
+            credsRef.current = null;
+            setParty(null);
+            setPartyMember(null);
+            if (reason === "kicked") setPartyError("Kamu dikeluarkan dari party oleh host.");
+            if (reason === "expired") setPartyError("Party telah berakhir.");
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        if (pingTimer) clearInterval(pingTimer);
+        if (wsRef.current === ws) wsRef.current = null;
+        setPartyConnected(false);
+
+        if (!intentionalCloseRef.current && credsRef.current) {
+          const creds = credsRef.current;
+          const attempt = reconnectAttemptRef.current++;
+          const delay = Math.min(10_000, 1000 * Math.pow(2, attempt));
+          reconnectTimerRef.current = setTimeout(() => {
+            if (!intentionalCloseRef.current && credsRef.current?.code === creds.code) {
+              connectPartySocketRef.current(creds.code, creds.token);
+            }
+          }, delay);
+        }
+      };
+    },
+    [applyAuthoritativeState, disconnectPartySocket],
+  );
+
+  useEffect(() => {
+    connectPartySocketRef.current = connectPartySocket;
+  }, [connectPartySocket]);
+
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem(PARTY_STORAGE_KEY);
+    if (!saved) return;
+    try {
+      const parsed = JSON.parse(saved) as PartyCreds;
+      if (parsed.code && parsed.token) {
+        fetch(`/api/parties/${encodeURIComponent(parsed.code)}`, {
+          headers: { Authorization: `Bearer ${parsed.token}` },
+        })
+          .then(async (res) => {
+            if (!res.ok) {
+              window.sessionStorage.removeItem(PARTY_STORAGE_KEY);
+              return;
+            }
+            const data = (await res.json()) as { you: PartyMemberView; party: PartySnapshot };
+            setParty(data.party);
+            setPartyMember(data.you);
+            connectPartySocket(parsed.code, parsed.token);
+          })
+          .catch(() => undefined);
+      }
+    } catch {
+      window.sessionStorage.removeItem(PARTY_STORAGE_KEY);
+    }
+    return () => disconnectPartySocket();
+  }, [connectPartySocket, disconnectPartySocket]);
+
+  const createParty = useCallback(
+    async (maxMembers?: number): Promise<string | null> => {
+      setPartyError("");
+      const deviceId = getOrCreateDeviceId();
+      const res = await fetch("/api/parties", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId, maxMembers }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPartyError(data.error || "Gagal membuat party.");
+        return null;
+      }
+      window.sessionStorage.setItem(
+        PARTY_STORAGE_KEY,
+        JSON.stringify({ code: data.code, token: data.token }),
+      );
+      setParty(data.party);
+      setPartyMember(data.you);
+      connectPartySocket(data.code, data.token);
+      return data.code as string;
+    },
+    [connectPartySocket],
+  );
+
+  const joinParty = useCallback(
+    async (rawCode: string, existingToken?: string): Promise<boolean> => {
+      setPartyError("");
+      const code = rawCode.trim().toUpperCase();
+      if (!code) {
+        setPartyError("Kode party wajib diisi.");
+        return false;
+      }
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (existingToken) headers.Authorization = `Bearer ${existingToken}`;
+
+      const res = await fetch(`/api/parties/${encodeURIComponent(code)}/join`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ deviceId: getOrCreateDeviceId() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPartyError(data.error || "Gagal bergabung ke party.");
+        return false;
+      }
+      window.sessionStorage.setItem(
+        PARTY_STORAGE_KEY,
+        JSON.stringify({ code: data.code, token: data.token }),
+      );
+      setParty(data.party);
+      setPartyMember(data.you);
+      connectPartySocket(data.code, data.token);
+      return true;
+    },
+    [connectPartySocket],
+  );
+
+  const leaveParty = useCallback(async () => {
+    const creds = credsRef.current;
+    if (creds) {
+      await fetch(`/api/parties/${encodeURIComponent(creds.code)}/leave`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${creds.token}` },
+      }).catch(() => undefined);
+    }
+    window.sessionStorage.removeItem(PARTY_STORAGE_KEY);
+    credsRef.current = null;
+    disconnectPartySocket();
+    setParty(null);
+    setPartyMember(null);
+  }, [disconnectPartySocket]);
+
+  const play = useCallback(
+    (track: Track) => {
+      if (party && partyConnected) {
+        sendPartyControl("setTrack", { track: toPartyTrack(track), play: true });
+        return;
+      }
+      setQueue([track]);
+      setQueueIndex(0);
+      playLocalTrack(track);
+    },
+    [party, partyConnected, playLocalTrack, sendPartyControl],
+  );
+
+  const playQueue = useCallback(
+    (tracks: Track[], startIndex = 0) => {
+      if (!tracks.length) return;
+      const idx = Math.max(0, Math.min(startIndex, tracks.length - 1));
+      if (party && partyConnected) {
+        sendPartyControl("setQueue", {
+          queue: tracks.map(toPartyTrack),
+          startIndex: idx,
+          play: true,
+        });
+        return;
+      }
+      setQueue(tracks);
+      setQueueIndex(idx);
+      playLocalTrack(tracks[idx]);
+    },
+    [party, partyConnected, playLocalTrack, sendPartyControl],
+  );
+
+  const addToQueue = useCallback(
+    (track: Track) => {
+      if (party && partyConnected) {
+        sendPartyControl("queueAdd", { track: toPartyTrack(track) });
+        return;
+      }
+      if (!current) {
+        setQueue([track]);
+        setQueueIndex(0);
+        playLocalTrack(track);
+        return;
+      }
+      setQueue((prev) => [...prev, track]);
+    },
+    [current, party, partyConnected, playLocalTrack, sendPartyControl],
+  );
+
+  const next = useCallback(() => {
+    if (party && partyConnected) {
+      sendPartyControl("next");
+      return;
+    }
+    if (queueIndex + 1 < queue.length) {
+      const nextIdx = queueIndex + 1;
+      setQueueIndex(nextIdx);
+      playLocalTrack(queue[nextIdx]);
+    }
+  }, [party, partyConnected, playLocalTrack, queue, queueIndex, sendPartyControl]);
+
+  const previous = useCallback(() => {
+    if (party && partyConnected) {
+      sendPartyControl("previous");
+      return;
+    }
+    if (getActiveTimeSec(current) > 3) {
+      if (isYouTubeTrack(current) && ytPlayerRef.current && ytReadyRef.current) {
+        ytPlayerRef.current.seekTo(0, true);
+      } else if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+      }
+      return;
+    }
+    if (queueIndex > 0) {
+      const prevIdx = queueIndex - 1;
+      setQueueIndex(prevIdx);
+      playLocalTrack(queue[prevIdx]);
+    }
+  }, [current, getActiveTimeSec, party, partyConnected, playLocalTrack, queue, queueIndex, sendPartyControl]);
+
+  // Local (non-party) track loading
+  useEffect(() => {
+    if (party && partyConnected) return;
+    if (!current) return;
+
+    const ytVideoId = getTrackVideoId(current);
+    if (ytVideoId) {
+      if (audioRef.current) audioRef.current.pause();
+      const mediaKey = `yt:${ytVideoId}`;
+      if (activeMediaKeyRef.current !== mediaKey) {
+        activeMediaKeyRef.current = mediaKey;
+        setDuration(current.durationSeconds || 0);
+        ensureYouTubePlayer(ytVideoId, 0, true);
+      }
+      return;
+    }
+
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      ytPlayerRef.current.pauseVideo();
+    }
+    const audio = audioRef.current;
+    if (!audio) return;
+    const mediaKey = `upload:${current.id}`;
+    if (activeMediaKeyRef.current !== mediaKey) {
+      activeMediaKeyRef.current = mediaKey;
+      audio.src = `/api/songs/${current.id}/stream`;
+      audio.load();
+    }
+    audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => setIsPlaying(false));
+  }, [current, ensureYouTubePlayer, party, partyConnected]);
+
+  const toggle = useCallback(() => {
+    if (!current) return;
+    if (party && partyConnected) {
+      sendPartyControl(isPlaying ? "pause" : "play");
+      return;
+    }
+    if (isYouTubeTrack(current)) {
+      const player = ytPlayerRef.current;
+      if (!player || !ytReadyRef.current) return;
+      if (isPlaying) {
+        saveHistory(current);
+        player.pauseVideo();
+      } else {
+        player.playVideo();
+      }
+      return;
+    }
+
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+    } else {
+      saveHistory(current);
+      audio.pause();
+    }
+  }, [current, isPlaying, party, partyConnected, saveHistory, sendPartyControl]);
+
+  const seek = useCallback(
+    (value: number) => {
+      if (party && partyConnected) {
+        sendPartyControl("seek", { positionMs: Math.round(value * 1000) });
+        return;
+      }
+      if (isYouTubeTrack(current)) {
+        if (ytPlayerRef.current && ytReadyRef.current) {
+          ytPlayerRef.current.seekTo(value, true);
+          setCurrentTime(value);
+        }
+        return;
+      }
+      if (audioRef.current) audioRef.current.currentTime = value;
+    },
+    [current, party, partyConnected, sendPartyControl],
+  );
+
+  const setVolume = useCallback((value: number) => {
+    const clamped = Math.max(0, Math.min(1, value));
+    volumeRef.current = clamped;
+    setVolumeState(clamped);
+    if (audioRef.current) audioRef.current.volume = clamped;
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      ytPlayerRef.current.setVolume(Math.round(clamped * 100));
+    }
+  }, []);
+
+  const playQueueIndex = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= queue.length) return;
+      if (party && partyConnected) {
+        sendPartyControl("setQueue", {
+          queue: queue.map(toPartyTrack),
+          startIndex: index,
+          play: true,
+        });
+        return;
+      }
+      setQueueIndex(index);
+      playLocalTrack(queue[index]);
+    },
+    [party, partyConnected, playLocalTrack, queue, sendPartyControl],
+  );
+
   return (
-    <PlayerContext.Provider value={{ current, isPlaying, currentTime, duration, play, toggle, seek, audioRef }}>
+    <PlayerContext.Provider
+      value={{
+        current,
+        queue,
+        queueIndex,
+        isPlaying,
+        currentTime,
+        duration,
+        volume,
+        setVolume,
+        fullScreenOpen,
+        setFullScreenOpen,
+        play,
+        playQueue,
+        playQueueIndex,
+        addToQueue,
+        next,
+        previous,
+        toggle,
+        seek,
+        audioRef,
+        party,
+        partyMember,
+        partyConnected,
+        partyError,
+        clockRttMs,
+        createParty,
+        joinParty,
+        leaveParty,
+        sendPartyControl,
+      }}
+    >
       {children}
+      {/* Hidden YouTube audio engine (no visible YouTube video popup) */}
+      <div
+        className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[124px] w-[220px] opacity-0"
+        aria-hidden="true"
+      >
+        <div ref={ytContainerRef} />
+      </div>
       <audio
         ref={audioRef}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onEnded={() => { saveHistory(current); setIsPlaying(false); }}
+        onTimeUpdate={(event) => {
+          if (!isYouTubeTrack(currentRef.current)) setCurrentTime(event.currentTarget.currentTime);
+        }}
+        onLoadedMetadata={(event) => {
+          if (!isYouTubeTrack(currentRef.current)) setDuration(event.currentTarget.duration || 0);
+        }}
+        onPlay={() => {
+          if (!isYouTubeTrack(currentRef.current)) setIsPlaying(true);
+        }}
+        onPause={() => {
+          if (!isYouTubeTrack(currentRef.current)) setIsPlaying(false);
+        }}
+        onEnded={() => {
+          if (!isYouTubeTrack(currentRef.current)) handleTrackEnded();
+        }}
       />
     </PlayerContext.Provider>
   );

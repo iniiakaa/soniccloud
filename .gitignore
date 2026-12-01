@@ -10,3 +10,4 @@ src/generated/prisma
 coverage
 .DS_Store
 *.log
+backend/*.exe

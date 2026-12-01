@@ -1,12 +1,54 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { fetchGoApi, getSessionUser } from "@/lib/go-api";
 import { SongGrid } from "@/components/song-grid";
+
+type HistoryRow = {
+  id: string;
+  song: {
+    id: string;
+    title: string;
+    artist: string;
+    durationSeconds: number;
+    status: string;
+    sourceType?: string;
+    youtubeVideoId?: string | null;
+    thumbnailUrl?: string | null;
+    genre: string;
+  };
+};
+
 export const dynamic = "force-dynamic";
+
 export default async function HistoryPage() {
-  const session = await auth(); if (!session?.user?.id) redirect("/login");
-  const rows = await prisma.listeningHistory.findMany({ where: { userId: session.user.id, song: { status: "PUBLISHED" } }, include: { song: { include: { genre: true } } }, orderBy: { listenedAt: "desc" }, take: 50 });
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+
+  const res = await fetchGoApi<HistoryRow[]>("/api/history");
+  const rows = res.data ?? [];
+
   const seen = new Set<string>();
-  const songs = rows.filter((row) => { if (seen.has(row.songId)) return false; seen.add(row.songId); return true; }).map((row) => ({ id: row.song.id, title: row.song.title, artist: row.song.artist, album: row.song.album, durationSeconds: row.song.durationSeconds, genre: { name: row.song.genre.name } }));
-  return <><h1 className="page-title">Riwayat pemutaran</h1><p className="page-subtitle">Lagu yang terakhir kamu dengarkan.</p><SongGrid songs={songs} empty="Belum ada riwayat pemutaran."/></>;
+  const songs = rows
+    .filter((row) => {
+      if (row.song.status !== "PUBLISHED" || seen.has(row.song.id)) return false;
+      seen.add(row.song.id);
+      return true;
+    })
+    .map((row) => ({
+      id: row.song.id,
+      title: row.song.title,
+      artist: row.song.artist,
+      durationSeconds: row.song.durationSeconds,
+      sourceType: row.song.sourceType,
+      youtubeVideoId: row.song.youtubeVideoId,
+      thumbnailUrl: row.song.thumbnailUrl,
+      genre: row.song.genre,
+    }));
+
+  return (
+    <>
+      <h1 className="page-title">Riwayat pemutaran</h1>
+      <p className="page-subtitle">Lagu yang terakhir kamu dengarkan.</p>
+      <SongGrid songs={songs} empty="Belum ada riwayat pemutaran." />
+    </>
+  );
 }
