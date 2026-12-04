@@ -1140,22 +1140,29 @@ button {
   z-index: 2;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: min(400px, 84vw);
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(32px, 6vw, 110px);
+  gap: 0;
   padding: 56px clamp(24px, 7vw, 120px) 78px;
+  transition: gap 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fs-grid.has-panel {
-  grid-template-columns: min(380px, 38vw) minmax(0, 40vw);
+  gap: clamp(32px, 6vw, 100px);
 }
 
 .fs-left {
   display: flex;
   flex-direction: column;
+  width: min(400px, 84vw);
+  flex-shrink: 0;
   min-width: 0;
+  transition: width 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fs-grid.has-panel .fs-left {
+  width: min(380px, 38vw);
 }
 
 .fs-artwork-wrap {
@@ -1258,8 +1265,42 @@ button {
 .fs-right {
   height: min(68vh, 620px);
   min-height: 0;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
+  transform: translate3d(24px, 0, 0) scale(0.98);
+  transition:
+    width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width, opacity, transform;
+}
+
+.fs-right.is-open {
+  width: min(520px, 42vw);
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@keyframes fsPanelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.fs-panel-swap {
+  height: 100%;
+  min-height: 0;
+  animation: fsPanelEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fs-lyrics-scroll {
@@ -1367,19 +1408,42 @@ button {
 }
 
 @media (max-width: 900px) {
-  .fs-grid.has-panel {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 20px;
+  .fs-grid {
+    flex-direction: column;
+    gap: 0;
     padding: 54px 20px 10px;
   }
+  .fs-grid.has-panel {
+    gap: 18px;
+  }
+  .fs-left,
+  .fs-grid.has-panel .fs-left {
+    width: min(340px, 84vw);
+  }
   .fs-artwork-wrap {
-    max-width: 180px;
+    max-width: 300px;
     margin: 0 auto;
+    transition:
+      max-width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+  .fs-grid.has-panel .fs-artwork-wrap {
+    max-width: 180px;
   }
   .fs-right {
+    width: 100%;
     height: auto;
+    max-height: 0;
+    transform: translate3d(0, 18px, 0);
+    transition:
+      max-height 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fs-right.is-open {
+    width: 100%;
     max-height: 40vh;
+    transform: translate3d(0, 0, 0);
   }
 }
 

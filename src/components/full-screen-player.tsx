@@ -320,10 +320,14 @@ export function FullScreenPlayer() {
           </div>
         </section>
 
-        {/* Right column: Synced Lyrics or Up Next Queue */}
-        {panel === "lyrics" && (
-          <section className="fs-right" aria-label="Lirik">
-            <div className="fs-lyrics-scroll" ref={lyricsScrollRef}>
+        {/* Right column: Synced Lyrics or Up Next Queue (always mounted for smooth open/close) */}
+        <section
+          className={`fs-right ${panel ? "is-open" : ""}`}
+          aria-hidden={!panel}
+          aria-label={panel === "queue" ? "Antrean Berikutnya" : "Lirik"}
+        >
+          {panel === "lyrics" && (
+            <div key="lyrics" className="fs-lyrics-scroll fs-panel-swap" ref={lyricsScrollRef}>
               {lyricsLoading ? (
                 <p className="text-[18px] font-semibold text-white/50">Memuat lirik...</p>
               ) : lyrics?.synced?.length ? (
@@ -368,12 +372,10 @@ export function FullScreenPlayer() {
                 </div>
               )}
             </div>
-          </section>
-        )}
+          )}
 
-        {panel === "queue" && (
-          <section className="fs-right" aria-label="Antrean Berikutnya">
-            <div className="fs-lyrics-scroll">
+          {panel === "queue" && (
+            <div key="queue" className="fs-lyrics-scroll fs-panel-swap">
               <h3 className="mb-4 text-[17px] font-bold text-white">
                 Antrean Lagu ({queue.length})
               </h3>
@@ -419,8 +421,8 @@ export function FullScreenPlayer() {
                 <p className="text-sm text-white/50">Antrean kosong.</p>
               )}
             </div>
-          </section>
-        )}
+          )}
+        </section>
       </div>
 
       {/* Bottom controls bar (BitChord layout) */}
