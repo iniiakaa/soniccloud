@@ -135,11 +135,31 @@ export function FullScreenPlayer() {
     const container = lyricsScrollRef.current;
     const el = activeLineRef.current;
     if (!container || !el) return;
-    const targetTop = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
-    container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+
+    const startTop = container.scrollTop;
+    const targetTop = Math.max(0, el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2);
+    const distance = targetTop - startTop;
+    if (Math.abs(distance) < 1) return;
+
+    const durationMs = 520;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      container.scrollTop = startTop + distance * eased;
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
   }, [activeIndex, panel, fullScreenOpen]);
 
-  if (!fullScreenOpen || !current) return null;
+  if (!current) return null;
 
   const rawCoverSrc =
     current.thumbnailUrl || (!current.id.startsWith("yt:") ? `/api/songs/${current.id}/cover` : "");
@@ -160,7 +180,13 @@ export function FullScreenPlayer() {
   }
 
   return (
-    <div className="fs-overlay" role="dialog" aria-modal="true" aria-label="Full Screen Player">
+    <div
+      className={`fs-overlay ${fullScreenOpen ? "is-open" : ""}`}
+      role="dialog"
+      aria-modal={fullScreenOpen}
+      aria-hidden={!fullScreenOpen}
+      aria-label="Full Screen Player"
+    >
       {/* Dynamic artwork radiosity mesh backdrop */}
       <div className="fs-backdrop" aria-hidden="true">
         {coverSrc && (
@@ -304,11 +330,14 @@ export function FullScreenPlayer() {
                 <div className="space-y-6 py-[32vh]">
                   {lyrics.synced.map((line, idx) => {
                     const isActive = idx === activeIndex;
+                    const isNear = activeIndex >= 0 && Math.abs(idx - activeIndex) === 1;
                     const stateClass = isActive
                       ? "is-active"
-                      : activeIndex >= 0 && idx < activeIndex
-                        ? "is-past"
-                        : "is-upcoming";
+                      : isNear
+                        ? "is-near"
+                        : activeIndex >= 0 && idx < activeIndex
+                          ? "is-past"
+                          : "is-upcoming";
                     return (
                       <button
                         key={`${line.timeMs}-${idx}`}
