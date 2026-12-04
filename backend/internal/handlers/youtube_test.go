@@ -105,3 +105,38 @@ func TestExtractMusicResultsFromInnerTube(t *testing.T) {
 		t.Fatalf("unexpected music item: %+v", items[0])
 	}
 }
+
+func TestExtractRadioResultsFromInnerTube(t *testing.T) {
+	sample := map[string]any{
+		"contents": []any{
+			map[string]any{
+				"playlistPanelVideoRenderer": map[string]any{
+					"videoId": "seed1234567",
+					"title":   map[string]any{"runs": []any{map[string]any{"text": "Seed Song"}}},
+				},
+			},
+			map[string]any{
+				"playlistPanelVideoRenderer": map[string]any{
+					"videoId": "next1234567",
+					"title":   map[string]any{"runs": []any{map[string]any{"text": "Next Radio Track"}}},
+					"longBylineText": map[string]any{
+						"runs": []any{
+							map[string]any{"text": "Radio Artist"},
+							map[string]any{"text": " • "},
+							map[string]any{"text": "Album Name"},
+						},
+					},
+					"lengthText": map[string]any{"simpleText": "4:05"},
+				},
+			},
+		},
+	}
+
+	items := ExtractRadioResultsFromInnerTube(sample, map[string]bool{"seed1234567": true}, 10)
+	if len(items) != 1 {
+		t.Fatalf("expected 1 radio item after exclusion, got %d", len(items))
+	}
+	if items[0].VideoID != "next1234567" || items[0].Title != "Next Radio Track" || items[0].Artist != "Radio Artist" || items[0].DurationSeconds != 245 {
+		t.Fatalf("unexpected radio item: %+v", items[0])
+	}
+}

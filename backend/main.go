@@ -95,6 +95,7 @@ func main() {
 	mux.HandleFunc("GET /api/genres", genreHandler.List)
 	mux.HandleFunc("GET /api/recommendations", recommendationHandler.Get)
 	mux.HandleFunc("GET /api/youtube/search", youtubeHandler.Search)
+	mux.HandleFunc("GET /api/youtube/radio", youtubeHandler.RadioNext)
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
 	mux.HandleFunc("POST /api/songs/youtube", authSvc.RequireUser(youtubeHandler.ImportTrack))
 	mux.HandleFunc("GET /api/songs", songHandler.ListPublic)

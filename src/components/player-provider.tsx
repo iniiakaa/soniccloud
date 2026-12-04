@@ -74,8 +74,11 @@ type PlayerContextValue = {
   setVolume: (value: number) => void;
   shuffle: boolean;
   repeatMode: RepeatMode;
+  radioAutoplay: boolean;
+  radioLoading: boolean;
   toggleShuffle: () => void;
   cycleRepeat: () => void;
+  toggleRadioAutoplay: () => void;
   fullScreenOpen: boolean;
   setFullScreenOpen: (open: boolean) => void;
   play: (track: Track) => void;
@@ -101,6 +104,7 @@ type PlayerContextValue = {
 };
 
 const PARTY_STORAGE_KEY = "soniccloud_active_party";
+const RADIO_STORAGE_KEY = "soniccloud_radio_autoplay";
 const DRIFT_TOLERANCE_SEC = 0.55;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -168,11 +172,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [volume, setVolumeState] = useState(0.85);
   const [shuffle, setShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
+  const [radioAutoplay, setRadioAutoplay] = useState(false);
+  const [radioLoading, setRadioLoading] = useState(false);
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
   const lastSaved = useRef("");
   const volumeRef = useRef(0.85);
   const shuffleRef = useRef(false);
   const repeatModeRef = useRef<RepeatMode>("off");
+  const radioAutoplayRef = useRef(false);
+  const radioLoadingRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(RADIO_STORAGE_KEY) === "1") {
+        setRadioAutoplay(true);
+        radioAutoplayRef.current = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     shuffleRef.current = shuffle;
@@ -182,12 +201,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     repeatModeRef.current = repeatMode;
   }, [repeatMode]);
 
+  useEffect(() => {
+    radioAutoplayRef.current = radioAutoplay;
+  }, [radioAutoplay]);
+
   const toggleShuffle = useCallback(() => {
     setShuffle((prev) => !prev);
   }, []);
 
   const cycleRepeat = useCallback(() => {
     setRepeatMode((prev) => (prev === "off" ? "all" : prev === "all" ? "one" : "off"));
+  }, []);
+
+  const toggleRadioAutoplay = useCallback(() => {
+    setRadioAutoplay((prev) => {
+      const nextVal = !prev;
+      try {
+        localStorage.setItem(RADIO_STORAGE_KEY, nextVal ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return nextVal;
+    });
   }, []);
 
   // Party sync state
@@ -301,12 +336,91 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const fetchAndPlayRadioNext = useCallback(
+    async (seedTrack: Track) => {
+      if (radioLoadingRef.current) return;
+      radioLoadingRef.current = true;
+      setRadioLoading(true);
+      try {
+        const excludeIds = queueRef.current
+          .slice(-25)
+          .map((t) => getTrackVideoId(t))
+          .filter(Boolean);
+        const params = new URLSearchParams();
+        const seedVideoId = getTrackVideoId(seedTrack);
+        if (seedVideoId) params.set("videoId", seedVideoId);
+        if (seedTrack.title) params.set("title", seedTrack.title);
+        if (seedTrack.artist) params.set("artist", seedTrack.artist);
+        if (excludeIds.length) params.set("exclude", excludeIds.join(","));
+
+        const res = await fetch(`/api/youtube/radio?${params.toString()}`);
+        if (!res.ok) {
+          setIsPlaying(false);
+          return;
+        }
+        const items = (await res.json()) as Array<{
+          videoId: string;
+          title: string;
+          artist: string;
+          durationSeconds: number;
+          thumbnailUrl: string;
+        }>;
+        if (!Array.isArray(items) || items.length === 0) {
+          setIsPlaying(false);
+          return;
+        }
+        const existingIds = new Set(queueRef.current.map((t) => getTrackVideoId(t) || t.id));
+        const chosen = items.find((it) => !existingIds.has(it.videoId)) ?? items[0];
+        const nextTrack: Track = {
+          id: `yt:${chosen.videoId}`,
+          title: chosen.title,
+          artist: chosen.artist,
+          durationSeconds: chosen.durationSeconds,
+          sourceType: "YOUTUBE",
+          youtubeVideoId: chosen.videoId,
+          thumbnailUrl: chosen.thumbnailUrl,
+          genre: "YouTube",
+        };
+
+        if (partyRef.current && partyConnectedRef.current) {
+          if (partyMemberRef.current?.isHost) {
+            const nextQueue = [...queueRef.current, nextTrack];
+            sendPartyControl("setQueue", {
+              queue: nextQueue.map(toPartyTrack),
+              startIndex: nextQueue.length - 1,
+              play: true,
+            });
+          }
+          return;
+        }
+
+        const nextQueue = [...queueRef.current, nextTrack];
+        const nextIdx = nextQueue.length - 1;
+        setQueue(nextQueue);
+        setQueueIndex(nextIdx);
+        playLocalTrack(nextTrack);
+      } catch {
+        setIsPlaying(false);
+      } finally {
+        radioLoadingRef.current = false;
+        setRadioLoading(false);
+      }
+    },
+    [playLocalTrack, sendPartyControl],
+  );
+
   const handleTrackEnded = useCallback(() => {
     const cur = currentRef.current;
     saveHistory(cur);
     if (partyRef.current && partyConnectedRef.current) {
-      if (partyMemberRef.current?.isHost && queueIndexRef.current + 1 < queueRef.current.length) {
-        sendPartyControl("next");
+      if (partyMemberRef.current?.isHost) {
+        if (queueIndexRef.current + 1 < queueRef.current.length) {
+          sendPartyControl("next");
+        } else if (radioAutoplayRef.current && cur) {
+          void fetchAndPlayRadioNext(cur);
+        } else {
+          setIsPlaying(false);
+        }
       } else {
         setIsPlaying(false);
       }
@@ -330,10 +444,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setQueueIndex(nextIdx);
         playLocalTrack(queueRef.current[nextIdx]);
       }
+    } else if (radioAutoplayRef.current && cur) {
+      void fetchAndPlayRadioNext(cur);
     } else {
       setIsPlaying(false);
     }
-  }, [playLocalTrack, replayCurrentTrack, saveHistory, sendPartyControl]);
+  }, [fetchAndPlayRadioNext, playLocalTrack, replayCurrentTrack, saveHistory, sendPartyControl]);
 
   const ensureYouTubePlayer = useCallback(
     (videoId: string, startSec: number, autoplay: boolean) => {
@@ -861,6 +977,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const next = useCallback(() => {
     if (party && partyConnected) {
+      if (queueIndex + 1 >= queue.length && radioAutoplay && current && partyMember?.isHost) {
+        void fetchAndPlayRadioNext(current);
+        return;
+      }
       sendPartyControl("next");
       return;
     }
@@ -872,8 +992,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setQueueIndex(nextIdx);
         playLocalTrack(queue[nextIdx]);
       }
+    } else if (radioAutoplay && current) {
+      void fetchAndPlayRadioNext(current);
     }
-  }, [party, partyConnected, playLocalTrack, queue, queueIndex, repeatMode, replayCurrentTrack, sendPartyControl, shuffle]);
+  }, [
+    current,
+    fetchAndPlayRadioNext,
+    party,
+    partyConnected,
+    partyMember?.isHost,
+    playLocalTrack,
+    queue,
+    queueIndex,
+    radioAutoplay,
+    repeatMode,
+    replayCurrentTrack,
+    sendPartyControl,
+    shuffle,
+  ]);
 
   const previous = useCallback(() => {
     if (party && partyConnected) {
@@ -1022,8 +1158,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setVolume,
         shuffle,
         repeatMode,
+        radioAutoplay,
+        radioLoading,
         toggleShuffle,
         cycleRepeat,
+        toggleRadioAutoplay,
         fullScreenOpen,
         setFullScreenOpen,
         play,

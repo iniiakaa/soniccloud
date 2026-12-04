@@ -45,8 +45,11 @@ export function FullScreenPlayer() {
     setVolume,
     shuffle,
     repeatMode,
+    radioAutoplay,
+    radioLoading,
     toggleShuffle,
     cycleRepeat,
+    toggleRadioAutoplay,
     fullScreenOpen,
     setFullScreenOpen,
     toggle,
@@ -339,6 +342,16 @@ export function FullScreenPlayer() {
               <h3 className="mb-4 text-[17px] font-bold text-white">
                 Antrean Lagu ({queue.length})
               </h3>
+              {radioAutoplay && (
+                <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#fa586a]/30 bg-[#fa586a]/10 px-3 py-2 text-xs text-white/85">
+                  <Radio size={14} className={`text-[#fa586a] ${radioLoading ? "animate-pulse" : ""}`} />
+                  <span>
+                    {radioLoading
+                      ? "Mengambil lagu berikutnya dari YouTube Music..."
+                      : "Radio Autoplay YouTube Music aktif — lagu baru otomatis ditambahkan saat antrean habis."}
+                  </span>
+                </div>
+              )}
               {queue.length ? (
                 <div className="space-y-1">
                   {queue.map((item, idx) => {
@@ -395,6 +408,16 @@ export function FullScreenPlayer() {
           >
             <ListMusic size={18} />
             <span>Antrean</span>
+          </button>
+          <button
+            className={`fs-bottom-btn ${radioAutoplay ? "is-active" : ""}`}
+            aria-label="Radio Autoplay YouTube Music"
+            aria-pressed={radioAutoplay}
+            onClick={toggleRadioAutoplay}
+            title="Otomatis tambah & putar lagu terkait dari YouTube Music saat lagu habis"
+          >
+            <Radio size={18} className={radioLoading ? "animate-pulse" : undefined} />
+            <span>Autoplay</span>
           </button>
         </div>
 

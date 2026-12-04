@@ -31,8 +31,11 @@ export function AudioPlayer() {
     setVolume,
     shuffle,
     repeatMode,
+    radioAutoplay,
+    radioLoading,
     toggleShuffle,
     cycleRepeat,
+    toggleRadioAutoplay,
     setFullScreenOpen,
     party,
     partyConnected,
@@ -168,6 +171,22 @@ export function AudioPlayer() {
                 {partyConnected ? `Party ${party.code}` : `Sync ${party.code}`}
               </Link>
             )}
+            <button
+              className={`transport-btn ${radioAutoplay ? "is-active" : ""}`}
+              disabled={!current}
+              onClick={toggleRadioAutoplay}
+              aria-label={radioAutoplay ? "Radio Autoplay aktif" : "Radio Autoplay mati"}
+              aria-pressed={radioAutoplay}
+              title={
+                radioLoading
+                  ? "Memuat lagu radio berikutnya..."
+                  : radioAutoplay
+                    ? "Radio Autoplay YT Music: Aktif"
+                    : "Radio Autoplay YT Music: Mati"
+              }
+            >
+              <Radio size={15} className={radioLoading ? "animate-pulse" : undefined} />
+            </button>
             <button
               className="transport-btn"
               disabled={!current}

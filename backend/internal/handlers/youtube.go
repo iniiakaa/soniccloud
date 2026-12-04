@@ -695,3 +695,188 @@ func truncateRunes(s string, maxRunes int) string {
 	runes := []rune(s)
 	return string(runes[:maxRunes])
 }
+
+// RadioNext handles GET /api/youtube/radio?videoId=...&title=...&artist=...&exclude=...
+// returning related YouTube Music tracks for continuous radio autoplay.
+func (h *YouTubeHandler) RadioNext(w http.ResponseWriter, r *http.Request) {
+	videoID := strings.TrimSpace(r.URL.Query().Get("videoId"))
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	artist := strings.TrimSpace(r.URL.Query().Get("artist"))
+	excludeRaw := strings.TrimSpace(r.URL.Query().Get("exclude"))
+
+	exclude := make(map[string]bool)
+	if ytVideoIDRegex.MatchString(videoID) {
+		exclude[videoID] = true
+	} else {
+		videoID = ""
+	}
+	if excludeRaw != "" {
+		for _, part := range strings.Split(excludeRaw, ",") {
+			id := strings.TrimSpace(part)
+			if id != "" {
+				exclude[id] = true
+			}
+		}
+	}
+
+	var results []YouTubeTrackDTO
+	if videoID != "" {
+		if items, err := h.fetchYouTubeMusicRadio(r.Context(), videoID, exclude); err == nil && len(items) > 0 {
+			results = items
+		} else if err != nil {
+			log.Printf("YTMUSIC_RADIO_NEXT_WARN: %v", err)
+		}
+	}
+
+	if len(results) == 0 {
+		query := strings.TrimSpace(artist + " " + title)
+		if artist != "" && len(strings.Fields(artist)) >= 1 {
+			query = artist
+		}
+		if query == "" {
+			query = "top hits music"
+		}
+		items, err := h.searchYouTubeMusic(r.Context(), query)
+		if err != nil {
+			log.Printf("YTMUSIC_RADIO_FALLBACK_ERROR: %v", err)
+			httpx.Error(w, http.StatusBadGateway, "Gagal mengambil rekomendasi radio YouTube Music.")
+			return
+		}
+		for _, item := range items {
+			if !exclude[item.VideoID] {
+				results = append(results, item)
+			}
+		}
+		if len(results) == 0 {
+			results = items
+		}
+	}
+
+	httpx.JSON(w, http.StatusOK, results)
+}
+
+func (h *YouTubeHandler) fetchYouTubeMusicRadio(ctx context.Context, videoID string, exclude map[string]bool) ([]YouTubeTrackDTO, error) {
+	payload := map[string]any{
+		"context": map[string]any{
+			"client": map[string]any{
+				"clientName":    "WEB_REMIX",
+				"clientVersion": "1.20241127.01.00",
+				"hl":            "en",
+				"gl":            "ID",
+			},
+		},
+		"videoId":     videoID,
+		"playlistId":  "RDAMVM" + videoID,
+		"isAudioOnly": true,
+	}
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://music.youtube.com/youtubei/v1/next?prettyPrint=false", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://music.youtube.com")
+	req.Header.Set("Referer", "https://music.youtube.com/")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+	resp, err := h.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("ytmusic next status %d", resp.StatusCode)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil, err
+	}
+	items := ExtractRadioResultsFromInnerTube(parsed, exclude, 15)
+	if len(items) == 0 {
+		return nil, errors.New("no playlistPanelVideoRenderer results found")
+	}
+	return items, nil
+}
+
+// ExtractRadioResultsFromInnerTube walks a YouTube Music /next JSON tree and extracts up-next radio tracks.
+func ExtractRadioResultsFromInnerTube(root any, exclude map[string]bool, limit int) []YouTubeTrackDTO {
+	seen := make(map[string]bool)
+	out := make([]YouTubeTrackDTO, 0, limit)
+	var walk func(node any)
+	walk = func(node any) {
+		if len(out) >= limit {
+			return
+		}
+		switch v := node.(type) {
+		case map[string]any:
+			if renderer, ok := v["playlistPanelVideoRenderer"].(map[string]any); ok {
+				if item, ok := parsePlaylistPanelVideoRenderer(renderer); ok {
+					if !exclude[item.VideoID] && !seen[item.VideoID] {
+						seen[item.VideoID] = true
+						out = append(out, item)
+					}
+				}
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(root)
+	return out
+}
+
+func parsePlaylistPanelVideoRenderer(r map[string]any) (YouTubeTrackDTO, bool) {
+	vid, _ := r["videoId"].(string)
+	if !ytVideoIDRegex.MatchString(vid) {
+		return YouTubeTrackDTO{}, false
+	}
+	title := extractRunsText(r["title"])
+	if title == "" {
+		return YouTubeTrackDTO{}, false
+	}
+
+	artist := "YouTube Music"
+	if byline := extractRunsText(r["longBylineText"]); byline != "" {
+		parts := strings.Split(byline, "•")
+		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" {
+			artist = strings.TrimSpace(parts[0])
+		}
+	} else if shortByline := extractRunsText(r["shortBylineText"]); shortByline != "" {
+		artist = shortByline
+	}
+
+	durSec := parseDurationClock(extractRunsText(r["lengthText"]))
+	thumb := fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", vid)
+	if th, ok := r["thumbnail"].(map[string]any); ok {
+		if thumbs, ok := th["thumbnails"].([]any); ok && len(thumbs) > 0 {
+			if last, ok := thumbs[len(thumbs)-1].(map[string]any); ok {
+				if u, ok := last["url"].(string); ok && strings.HasPrefix(u, "http") {
+					thumb = u
+				}
+			}
+		}
+	}
+
+	return YouTubeTrackDTO{
+		VideoID:         vid,
+		Title:           title,
+		Artist:          artist,
+		DurationSeconds: durSec,
+		ThumbnailURL:    thumb,
+	}, true
+}
