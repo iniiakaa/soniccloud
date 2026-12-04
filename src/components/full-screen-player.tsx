@@ -67,6 +67,7 @@ export function FullScreenPlayer() {
   const [isBrowserFs, setIsBrowserFs] = useState(false);
 
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
 
   const currentSongId = current?.id ?? "";
   const currentTitle = current?.title ?? "";
@@ -131,7 +132,11 @@ export function FullScreenPlayer() {
 
   useEffect(() => {
     if (panel !== "lyrics" || !fullScreenOpen || activeIndex < 0) return;
-    activeLineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const container = lyricsScrollRef.current;
+    const el = activeLineRef.current;
+    if (!container || !el) return;
+    const targetTop = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
+    container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
   }, [activeIndex, panel, fullScreenOpen]);
 
   if (!fullScreenOpen || !current) return null;
@@ -292,23 +297,24 @@ export function FullScreenPlayer() {
         {/* Right column: Synced Lyrics or Up Next Queue */}
         {panel === "lyrics" && (
           <section className="fs-right" aria-label="Lirik">
-            <div className="fs-lyrics-scroll">
+            <div className="fs-lyrics-scroll" ref={lyricsScrollRef}>
               {lyricsLoading ? (
                 <p className="text-[18px] font-semibold text-white/50">Memuat lirik...</p>
               ) : lyrics?.synced?.length ? (
-                <div className="space-y-5 py-16">
+                <div className="space-y-6 py-[32vh]">
                   {lyrics.synced.map((line, idx) => {
                     const isActive = idx === activeIndex;
+                    const stateClass = isActive
+                      ? "is-active"
+                      : activeIndex >= 0 && idx < activeIndex
+                        ? "is-past"
+                        : "is-upcoming";
                     return (
                       <button
                         key={`${line.timeMs}-${idx}`}
                         ref={isActive ? activeLineRef : null}
                         onClick={() => seek(line.timeMs / 1000)}
-                        className={`block w-full text-left text-[clamp(22px,2.4vw,30px)] font-bold leading-[1.25] tracking-[-0.015em] transition-all duration-200 ${
-                          isActive
-                            ? "scale-[1.01] text-white opacity-100"
-                            : "text-white/40 hover:text-white/75"
-                        }`}
+                        className={`fs-lyric-line ${stateClass}`}
                       >
                         {line.text}
                       </button>

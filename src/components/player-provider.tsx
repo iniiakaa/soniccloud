@@ -183,14 +183,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const radioLoadingRef = useRef(false);
 
   useEffect(() => {
-    try {
-      if (localStorage.getItem(RADIO_STORAGE_KEY) === "1") {
-        setRadioAutoplay(true);
-        radioAutoplayRef.current = true;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        if (localStorage.getItem(RADIO_STORAGE_KEY) === "1") {
+          setRadioAutoplay(true);
+          radioAutoplayRef.current = true;
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
