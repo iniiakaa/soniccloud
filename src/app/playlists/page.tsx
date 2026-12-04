@@ -10,6 +10,12 @@ type PlaylistItem = {
   isPublic: boolean;
   _count: { songs: number };
 };
+type FeaturedPlaylist = {
+  id: string;
+  name: string;
+  ownerName: string;
+  _count: { songs: number };
+};
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +23,14 @@ export default async function PlaylistsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const res = await fetchGoApi<PlaylistItem[]>("/api/playlists");
+  const [res, recRes] = await Promise.all([
+    fetchGoApi<PlaylistItem[]>("/api/playlists"),
+    fetchGoApi<{ featuredPlaylists: FeaturedPlaylist[] }>("/api/recommendations"),
+  ]);
   const playlists = res.data ?? [];
+  const recommendedPlaylists = (recRes.data?.featuredPlaylists ?? []).filter(
+    (rp) => !playlists.some((mine) => mine.id === rp.id),
+  );
 
   return (
     <>
@@ -54,6 +66,30 @@ export default async function PlaylistsPage() {
           <h3>Belum ada playlist</h3>
           <p>Buat playlist pertama untuk mulai mengatur musik.</p>
         </div>
+      )}
+
+      {recommendedPlaylists.length > 0 && (
+        <>
+          <div className="section-heading">
+            <div>
+              <h2>Rekomendasi playlist</h2>
+              <p>Playlist publik pilihan yang bisa langsung kamu putar</p>
+            </div>
+          </div>
+          <div className="playlist-list">
+            {recommendedPlaylists.map((p) => (
+              <Link href={`/playlists/${p.id}`} className="playlist-tile" key={p.id}>
+                <div className="playlist-art">
+                  <ListMusic />
+                </div>
+                <h3>{p.name}</h3>
+                <p>
+                  {p._count.songs} lagu · oleh {p.ownerName}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
     </>
   );

@@ -6,6 +6,9 @@ import {
   Pause,
   Play,
   Radio,
+  Repeat,
+  Repeat1,
+  Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
@@ -26,6 +29,10 @@ export function AudioPlayer() {
     seek,
     volume,
     setVolume,
+    shuffle,
+    repeatMode,
+    toggleShuffle,
+    cycleRepeat,
     setFullScreenOpen,
     party,
     partyConnected,
@@ -42,6 +49,16 @@ export function AudioPlayer() {
       <div className="player-dock">
         <div className="player-bar" role="region" aria-label="Pemutar Musik">
           <div className="player-transport">
+            <button
+              className={`transport-btn hidden sm:grid ${shuffle ? "is-active" : ""}`}
+              onClick={toggleShuffle}
+              disabled={!current}
+              aria-label={shuffle ? "Shuffle aktif" : "Shuffle mati"}
+              aria-pressed={shuffle}
+              title={shuffle ? "Shuffle: Aktif" : "Shuffle: Mati"}
+            >
+              <Shuffle size={15} />
+            </button>
             <button
               className="transport-btn"
               onClick={previous}
@@ -69,6 +86,22 @@ export function AudioPlayer() {
               aria-label="Berikutnya"
             >
               <SkipForward size={18} fill="currentColor" />
+            </button>
+            <button
+              className={`transport-btn hidden sm:grid ${repeatMode !== "off" ? "is-active" : ""}`}
+              onClick={cycleRepeat}
+              disabled={!current}
+              aria-label={`Repeat: ${repeatMode}`}
+              aria-pressed={repeatMode !== "off"}
+              title={
+                repeatMode === "one"
+                  ? "Repeat: Satu Lagu"
+                  : repeatMode === "all"
+                    ? "Repeat: Semua"
+                    : "Repeat: Mati"
+              }
+            >
+              {repeatMode === "one" ? <Repeat1 size={15} /> : <Repeat size={15} />}
             </button>
           </div>
 

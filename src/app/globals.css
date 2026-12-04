@@ -858,6 +858,10 @@ button {
   opacity: 0.35;
 }
 
+.transport-btn.is-active {
+  color: #fa586a;
+}
+
 .play-button {
   display: grid;
   place-items: center;
@@ -1213,6 +1217,10 @@ button {
 
 .fs-transport-btn:active {
   transform: scale(0.92);
+}
+
+.fs-transport-btn.is-active {
+  color: #fa586a;
 }
 
 .fs-play-btn {

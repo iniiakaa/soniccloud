@@ -9,6 +9,9 @@ import {
   Pause,
   Play,
   Radio,
+  Repeat,
+  Repeat1,
+  Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
@@ -40,6 +43,10 @@ export function FullScreenPlayer() {
     duration,
     volume,
     setVolume,
+    shuffle,
+    repeatMode,
+    toggleShuffle,
+    cycleRepeat,
     fullScreenOpen,
     setFullScreenOpen,
     toggle,
@@ -234,7 +241,16 @@ export function FullScreenPlayer() {
             </div>
           </div>
 
-          <div className="mx-auto mt-3 flex w-[min(100%,260px)] items-center justify-between">
+          <div className="mx-auto mt-3 flex w-[min(100%,320px)] items-center justify-between">
+            <button
+              className={`fs-transport-btn ${shuffle ? "is-active" : ""}`}
+              onClick={toggleShuffle}
+              aria-label={shuffle ? "Shuffle aktif" : "Shuffle mati"}
+              aria-pressed={shuffle}
+              title={shuffle ? "Shuffle: Aktif" : "Shuffle: Mati"}
+            >
+              <Shuffle size={18} />
+            </button>
             <button className="fs-transport-btn" onClick={previous} aria-label="Sebelumnya">
               <SkipBack size={26} fill="currentColor" />
             </button>
@@ -251,6 +267,21 @@ export function FullScreenPlayer() {
             </button>
             <button className="fs-transport-btn" onClick={next} aria-label="Berikutnya">
               <SkipForward size={26} fill="currentColor" />
+            </button>
+            <button
+              className={`fs-transport-btn ${repeatMode !== "off" ? "is-active" : ""}`}
+              onClick={cycleRepeat}
+              aria-label={`Repeat: ${repeatMode}`}
+              aria-pressed={repeatMode !== "off"}
+              title={
+                repeatMode === "one"
+                  ? "Repeat: Satu Lagu"
+                  : repeatMode === "all"
+                    ? "Repeat: Semua"
+                    : "Repeat: Mati"
+              }
+            >
+              {repeatMode === "one" ? <Repeat1 size={18} /> : <Repeat size={18} />}
             </button>
           </div>
         </section>

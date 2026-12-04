@@ -4,7 +4,7 @@ import { SongGrid } from "@/components/song-grid";
 import { DeletePlaylistButton } from "@/components/delete-playlist-button";
 
 type PlaylistDetail = {
-  playlist: { id: string; name: string; description: string | null };
+  playlist: { id: string; userId: string; name: string; description: string | null; isPublic: boolean };
   songs: {
     id: string;
     title: string;
@@ -12,6 +12,9 @@ type PlaylistDetail = {
     album: string | null;
     durationSeconds: number;
     genre: string;
+    sourceType?: string;
+    youtubeVideoId?: string | null;
+    thumbnailUrl?: string | null;
   }[];
 };
 
@@ -40,7 +43,7 @@ export default async function PlaylistDetailPage({
             {playlist.description || "Playlist SonicCloud"} · {songs.length} lagu
           </p>
         </div>
-        <DeletePlaylistButton id={playlist.id} />
+        {playlist.userId === user.id && <DeletePlaylistButton id={playlist.id} />}
       </div>
       <SongGrid
         songs={songs}

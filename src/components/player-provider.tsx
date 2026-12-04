@@ -29,6 +29,40 @@ export type Track = {
 
 type PartyCreds = { code: string; token: string };
 
+export type RepeatMode = "off" | "all" | "one";
+
+function pickNextIndex(
+  curIdx: number,
+  len: number,
+  isShuffle: boolean,
+  mode: RepeatMode,
+  isManualNext: boolean,
+): number {
+  if (len <= 0) return -1;
+  if (mode === "one" && !isManualNext) return curIdx >= 0 ? curIdx : 0;
+  if (isShuffle) {
+    if (len === 1) return mode === "all" ? 0 : -1;
+    let r = Math.floor(Math.random() * (len - 1));
+    if (r >= curIdx) r++;
+    return r;
+  }
+  if (curIdx + 1 < len) return curIdx + 1;
+  if (mode === "all") return 0;
+  return -1;
+}
+
+function pickPrevIndex(curIdx: number, len: number, isShuffle: boolean, mode: RepeatMode): number {
+  if (len <= 0) return -1;
+  if (curIdx > 0) return curIdx - 1;
+  if (mode === "all") return len - 1;
+  if (isShuffle && len > 1) {
+    let r = Math.floor(Math.random() * (len - 1));
+    if (r >= curIdx) r++;
+    return r;
+  }
+  return -1;
+}
+
 type PlayerContextValue = {
   current: Track | null;
   queue: Track[];
@@ -38,6 +72,10 @@ type PlayerContextValue = {
   duration: number;
   volume: number;
   setVolume: (value: number) => void;
+  shuffle: boolean;
+  repeatMode: RepeatMode;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
   fullScreenOpen: boolean;
   setFullScreenOpen: (open: boolean) => void;
   play: (track: Track) => void;
@@ -128,9 +166,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.85);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
   const lastSaved = useRef("");
   const volumeRef = useRef(0.85);
+  const shuffleRef = useRef(false);
+  const repeatModeRef = useRef<RepeatMode>("off");
+
+  useEffect(() => {
+    shuffleRef.current = shuffle;
+  }, [shuffle]);
+
+  useEffect(() => {
+    repeatModeRef.current = repeatMode;
+  }, [repeatMode]);
+
+  const toggleShuffle = useCallback(() => {
+    setShuffle((prev) => !prev);
+  }, []);
+
+  const cycleRepeat = useCallback(() => {
+    setRepeatMode((prev) => (prev === "off" ? "all" : prev === "all" ? "one" : "off"));
+  }, []);
 
   // Party sync state
   const [party, setParty] = useState<PartySnapshot | null>(null);
@@ -229,6 +287,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [saveHistory],
   );
 
+  const replayCurrentTrack = useCallback(() => {
+    const cur = currentRef.current;
+    if (!cur) return;
+    setCurrentTime(0);
+    setIsPlaying(true);
+    if (isYouTubeTrack(cur) && ytPlayerRef.current && ytReadyRef.current) {
+      ytPlayerRef.current.seekTo(0, true);
+      ytPlayerRef.current.playVideo();
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      void audioRef.current.play().catch(() => {});
+    }
+  }, []);
+
   const handleTrackEnded = useCallback(() => {
     const cur = currentRef.current;
     saveHistory(cur);
@@ -240,14 +312,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    if (queueIndexRef.current + 1 < queueRef.current.length) {
-      const nextIdx = queueIndexRef.current + 1;
-      setQueueIndex(nextIdx);
-      playLocalTrack(queueRef.current[nextIdx]);
+    if (repeatModeRef.current === "one" && cur) {
+      replayCurrentTrack();
+      return;
+    }
+    const nextIdx = pickNextIndex(
+      queueIndexRef.current,
+      queueRef.current.length,
+      shuffleRef.current,
+      repeatModeRef.current,
+      false,
+    );
+    if (nextIdx >= 0) {
+      if (nextIdx === queueIndexRef.current) {
+        replayCurrentTrack();
+      } else {
+        setQueueIndex(nextIdx);
+        playLocalTrack(queueRef.current[nextIdx]);
+      }
     } else {
       setIsPlaying(false);
     }
-  }, [playLocalTrack, saveHistory, sendPartyControl]);
+  }, [playLocalTrack, replayCurrentTrack, saveHistory, sendPartyControl]);
 
   const ensureYouTubePlayer = useCallback(
     (videoId: string, startSec: number, autoplay: boolean) => {
@@ -778,12 +864,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       sendPartyControl("next");
       return;
     }
-    if (queueIndex + 1 < queue.length) {
-      const nextIdx = queueIndex + 1;
-      setQueueIndex(nextIdx);
-      playLocalTrack(queue[nextIdx]);
+    const nextIdx = pickNextIndex(queueIndex, queue.length, shuffle, repeatMode, true);
+    if (nextIdx >= 0) {
+      if (nextIdx === queueIndex) {
+        replayCurrentTrack();
+      } else {
+        setQueueIndex(nextIdx);
+        playLocalTrack(queue[nextIdx]);
+      }
     }
-  }, [party, partyConnected, playLocalTrack, queue, queueIndex, sendPartyControl]);
+  }, [party, partyConnected, playLocalTrack, queue, queueIndex, repeatMode, replayCurrentTrack, sendPartyControl, shuffle]);
 
   const previous = useCallback(() => {
     if (party && partyConnected) {
@@ -798,12 +888,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    if (queueIndex > 0) {
-      const prevIdx = queueIndex - 1;
-      setQueueIndex(prevIdx);
-      playLocalTrack(queue[prevIdx]);
+    const prevIdx = pickPrevIndex(queueIndex, queue.length, shuffle, repeatMode);
+    if (prevIdx >= 0) {
+      if (prevIdx === queueIndex) {
+        replayCurrentTrack();
+      } else {
+        setQueueIndex(prevIdx);
+        playLocalTrack(queue[prevIdx]);
+      }
     }
-  }, [current, getActiveTimeSec, party, partyConnected, playLocalTrack, queue, queueIndex, sendPartyControl]);
+  }, [current, getActiveTimeSec, party, partyConnected, playLocalTrack, queue, queueIndex, repeatMode, replayCurrentTrack, sendPartyControl, shuffle]);
 
   // Local (non-party) track loading
   useEffect(() => {
@@ -926,6 +1020,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         duration,
         volume,
         setVolume,
+        shuffle,
+        repeatMode,
+        toggleShuffle,
+        cycleRepeat,
         fullScreenOpen,
         setFullScreenOpen,
         play,

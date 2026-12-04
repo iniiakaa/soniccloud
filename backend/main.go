@@ -46,6 +46,7 @@ func main() {
 	youtubeHandler := handlers.NewYouTubeHandler(pool)
 	lyricsHandler := handlers.NewLyricsHandler()
 	playlistHandler := handlers.NewPlaylistHandler(pool)
+	recommendationHandler := handlers.NewRecommendationHandler(pool, authSvc)
 	favoriteHandler := handlers.NewFavoriteHandler(pool)
 	historyHandler := handlers.NewHistoryHandler(pool)
 	adminHandler := handlers.NewAdminHandler(pool, store)
@@ -90,8 +91,9 @@ func main() {
 	mux.HandleFunc("GET /api/profile", authSvc.RequireUser(authHandler.Profile))
 	mux.HandleFunc("PATCH /api/profile", authSvc.RequireUser(authHandler.UpdateProfile))
 
-	// Genres, Songs, YouTube & Lyrics
+	// Genres, Songs, Recommendations, YouTube & Lyrics
 	mux.HandleFunc("GET /api/genres", genreHandler.List)
+	mux.HandleFunc("GET /api/recommendations", recommendationHandler.Get)
 	mux.HandleFunc("GET /api/youtube/search", youtubeHandler.Search)
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
 	mux.HandleFunc("POST /api/songs/youtube", authSvc.RequireUser(youtubeHandler.ImportTrack))

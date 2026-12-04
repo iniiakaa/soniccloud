@@ -150,7 +150,7 @@ func (h *PlaylistHandler) Get(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRow(
 		r.Context(),
 		`SELECT id::text, user_id::text, name, description, is_public, created_at, updated_at
-		 FROM playlists WHERE id = $1::uuid AND user_id = $2::uuid`,
+		 FROM playlists WHERE id = $1::uuid AND (user_id = $2::uuid OR is_public = true)`,
 		id, user.ID,
 	).Scan(&p.ID, &p.UserID, &p.Name, &p.Description, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
