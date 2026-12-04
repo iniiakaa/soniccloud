@@ -96,10 +96,6 @@ func main() {
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
 	mux.HandleFunc("POST /api/songs/youtube", authSvc.RequireUser(youtubeHandler.ImportTrack))
 	mux.HandleFunc("GET /api/songs", songHandler.ListPublic)
-	mux.HandleFunc("GET /api/songs/mine", authSvc.RequireUser(songHandler.ListMine))
-	mux.HandleFunc("POST /api/songs", authSvc.RequireUser(songHandler.Upload))
-	mux.HandleFunc("PATCH /api/songs/{id}", authSvc.RequireUser(songHandler.UpdateMine))
-	mux.HandleFunc("DELETE /api/songs/{id}", authSvc.RequireUser(songHandler.DeleteMine))
 	mux.HandleFunc("GET /api/songs/{id}/stream", songHandler.Stream)
 	mux.HandleFunc("GET /api/songs/{id}/cover", songHandler.Cover)
 

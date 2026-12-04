@@ -70,7 +70,7 @@ export default async function HomePage() {
       </div>
       <SongGrid
         songs={songs}
-        empty="Belum ada lagu di katalog. Cari lagu dari YouTube Music atau unggah MP3 lewat menu Upload Musik."
+        empty="Belum ada lagu di katalog. Cari lagu dari YouTube Music untuk mulai memutar."
       />
 
       <div className="section-heading">

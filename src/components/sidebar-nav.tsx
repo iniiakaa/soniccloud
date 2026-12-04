@@ -6,12 +6,10 @@ import {
   Heart,
   History,
   Home,
-  Library,
   ListMusic,
   Radio,
   Search,
   Shield,
-  Upload,
 } from "lucide-react";
 
 const primaryLinks = [
@@ -24,11 +22,6 @@ const libraryLinks = [
   { href: "/playlists", label: "Playlist", icon: ListMusic },
   { href: "/favorites", label: "Favorit", icon: Heart },
   { href: "/history", label: "Riwayat", icon: History },
-];
-
-const creatorLinks = [
-  { href: "/upload", label: "Upload Musik", icon: Upload },
-  { href: "/my-music", label: "Musik Saya", icon: Library },
 ];
 
 export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
@@ -50,16 +43,6 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
       <div className="sidebar-label">Koleksi</div>
       <nav className="sidebar-nav" aria-label="Koleksi">
         {libraryLinks.map(({ href, label, icon: Icon }) => (
-          <Link href={href} key={href} aria-current={isActive(href) ? "page" : undefined}>
-            <Icon size={18} strokeWidth={1.9} />
-            <span>{label}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <div className="sidebar-label">Kreator</div>
-      <nav className="sidebar-nav" aria-label="Kreator">
-        {creatorLinks.map(({ href, label, icon: Icon }) => (
           <Link href={href} key={href} aria-current={isActive(href) ? "page" : undefined}>
             <Icon size={18} strokeWidth={1.9} />
             <span>{label}</span>
