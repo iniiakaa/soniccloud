@@ -314,7 +314,7 @@ export function QueueChatPanel() {
               {party && (
                 <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
                   <span
-                    className={`inline-block h-2 w-2 rounded-full ${partyConnected ? "bg-[#2a8c62]" : "bg-[#b5573c]"}`}
+                    className={`inline-block h-2 w-2 rounded-full ${partyConnected ? "bg-[var(--key-color)]" : "bg-[var(--text-tertiary)]"}`}
                   />
                   {onlineCount} online
                 </span>

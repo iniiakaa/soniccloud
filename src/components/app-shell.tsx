@@ -32,7 +32,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <div className="sidebar-bottom">
           <div className="sidebar-codec-pill">
             <span className="flex items-center gap-1.5 font-medium text-muted">
-              <span className="inline-block h-2 w-2 rounded-full bg-[#2a8c62]" />
+              <span className="inline-block h-2 w-2 rounded-full bg-[var(--key-color)]" />
               Opus 160k
             </span>
             <span className="font-semibold tabular-nums">48 kHz</span>

@@ -116,7 +116,7 @@ export function Topbar({ user }: { user: TopbarUser }) {
               <span className="topbar-space-status-pill">
                 <span
                   className={`inline-block h-2 w-2 rounded-full ${
-                    partyConnected ? "bg-[#2a8c62]" : "bg-[#b5573c]"
+                    partyConnected ? "bg-[var(--key-color)]" : "bg-[var(--text-tertiary)]"
                   }`}
                 />
                 {party.hostOnlyControl ? "Khusus Host" : "Kolaboratif"}
