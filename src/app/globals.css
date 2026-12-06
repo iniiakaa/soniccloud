@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-poppins), "Helvetica Neue", Helvetica, var(--font-montserrat), Arial, sans-serif;
-  --font-display: var(--font-montserrat), var(--font-poppins), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --font-sans: var(--font-poppins), "Helvetica Neue", Helvetica, var(--font-montserrat), Arial, sans-serif;
-  --font-display: var(--font-montserrat), var(--font-poppins), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --page-bg: #f4f4f5;
   --page-bg-elevated: #ffffff;
@@ -62,6 +62,7 @@
   --right-panel-width: 304px;
   --player-pill-height: 62px;
   --player-bottom: 18px;
+  --ui-zoom: 1;
   --ease-spring: cubic-bezier(0.34, 1.42, 0.64, 1);
   --ease-spring-soft: cubic-bezier(0.22, 1.16, 0.36, 1);
 }
@@ -128,6 +129,10 @@
   height: 0;
 }
 
+html {
+  zoom: var(--ui-zoom, 1);
+}
+
 html,
 body {
   margin: 0;
@@ -136,19 +141,40 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.45;
+  font-weight: 400;
+  line-height: 1.44;
+  letter-spacing: -0.006em;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv11" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  line-height: 1.14;
+  color: var(--text-heading);
+}
+
 h2,
-h3,
-.brand,
-.page-title,
-.topbar-title,
+.section-heading h2,
 .panel-title {
   font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.22;
+  color: var(--text-heading);
+}
+
+h3,
+.brand,
+.topbar-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-heading);
 }
 
@@ -180,7 +206,7 @@ button {
 /* ---- Layout Frame (Stitch Warm Cream Neumorphism) ---- */
 
 .app-frame {
-  min-height: 100vh;
+  min-height: calc(100vh / var(--ui-zoom, 1));
   background: var(--page-bg);
 }
 
@@ -287,7 +313,7 @@ button {
 .sidebar-nav a[aria-current="page"] {
   background: var(--nav-selected);
   color: var(--text-heading);
-  font-weight: 700;
+  font-weight: 600;
   box-shadow: var(--neu-shadow-inset);
 }
 
@@ -366,7 +392,7 @@ button {
 
 .main-area {
   margin-left: calc(var(--sidebar-width) + 22px);
-  min-height: 100vh;
+  min-height: calc(100vh / var(--ui-zoom, 1));
   padding-top: 14px;
   transition: margin-right 0.3s ease;
 }
@@ -799,8 +825,10 @@ button {
 }
 
 .song-card h3 {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.28;
   color: var(--text-primary);
 }
 
@@ -2094,10 +2122,11 @@ button {
   display: block;
   width: 100%;
   text-align: left;
+  font-family: var(--font-display);
   font-size: clamp(22px, 2.35vw, 30px);
   font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: -0.015em;
+  line-height: 1.24;
+  letter-spacing: -0.024em;
   transform-origin: left center;
   transition:
     transform 0.54s var(--ease-spring-soft),
@@ -3263,6 +3292,31 @@ button {
 }
 
 /* ---- Responsive ---- */
+
+/* Auto-scale UI down on high-DPI Windows laptops (125% / 150% / 175%) without affecting mobile or macOS Retina (2dppx) */
+@media (min-width: 901px) and (pointer: fine) and (min-resolution: 1.2dppx) and (max-resolution: 1.35dppx) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --ui-zoom: 0.92;
+  }
+}
+
+@media (min-width: 901px) and (pointer: fine) and (min-resolution: 1.4dppx) and (max-resolution: 1.65dppx) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --ui-zoom: 0.82;
+  }
+}
+
+@media (min-width: 901px) and (pointer: fine) and (min-resolution: 1.66dppx) and (max-resolution: 1.9dppx) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --ui-zoom: 0.74;
+  }
+}
 
 /* Compact Desktop / 150% Laptop Scaling (e.g. 1920x1080 @ 150% = 1280x720 CSS px) */
 @media (max-width: 1440px) {

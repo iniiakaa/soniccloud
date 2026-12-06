@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
+import { getDocumentZoom } from "@/lib/player-morph";
 import { formatDuration, getArtistHref } from "@/lib/format";
 
 type LyricLine = {
@@ -191,15 +192,17 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
         return;
       }
 
-      const top = Math.max(0, miniBarRect.top);
-      const right = Math.max(0, window.innerWidth - miniBarRect.right);
-      const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
-      const left = Math.max(0, miniBarRect.left);
-      const pillRadius = miniBarRect.height > 90 ? 22 : Math.round(miniBarRect.height / 2);
-      const smallCoverRadius = miniCoverRect.width > 90 ? "18px" : "6px";
+      const z = getDocumentZoom();
+      const top = Math.max(0, miniBarRect.top / z);
+      const right = Math.max(0, (window.innerWidth - miniBarRect.right) / z);
+      const bottom = Math.max(0, (window.innerHeight - miniBarRect.bottom) / z);
+      const left = Math.max(0, miniBarRect.left / z);
+      const pillRadius =
+        miniBarRect.height / z > 90 ? 22 : Math.round(miniBarRect.height / (2 * z));
+      const smallCoverRadius = miniCoverRect.width / z > 90 ? "18px" : "6px";
 
-      const dx = miniCoverRect.left - fsCoverRect.left;
-      const dy = miniCoverRect.top - fsCoverRect.top;
+      const dx = (miniCoverRect.left - fsCoverRect.left) / z;
+      const dy = (miniCoverRect.top - fsCoverRect.top) / z;
       const sx = miniCoverRect.width / fsCoverRect.width;
       const sy = miniCoverRect.height / fsCoverRect.height;
 
@@ -248,15 +251,17 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
         return;
       }
 
-      const top = Math.max(0, miniBarRect.top);
-      const right = Math.max(0, window.innerWidth - miniBarRect.right);
-      const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
-      const left = Math.max(0, miniBarRect.left);
-      const pillRadius = miniBarRect.height > 90 ? 22 : Math.round(miniBarRect.height / 2);
-      const smallCoverRadius = miniCoverRect.width > 90 ? "18px" : "6px";
+      const z = getDocumentZoom();
+      const top = Math.max(0, miniBarRect.top / z);
+      const right = Math.max(0, (window.innerWidth - miniBarRect.right) / z);
+      const bottom = Math.max(0, (window.innerHeight - miniBarRect.bottom) / z);
+      const left = Math.max(0, miniBarRect.left / z);
+      const pillRadius =
+        miniBarRect.height / z > 90 ? 22 : Math.round(miniBarRect.height / (2 * z));
+      const smallCoverRadius = miniCoverRect.width / z > 90 ? "18px" : "6px";
 
-      const dx = miniCoverRect.left - fsCoverRect.left;
-      const dy = miniCoverRect.top - fsCoverRect.top;
+      const dx = (miniCoverRect.left - fsCoverRect.left) / z;
+      const dy = (miniCoverRect.top - fsCoverRect.top) / z;
       const sx = miniCoverRect.width / fsCoverRect.width;
       const sy = miniCoverRect.height / fsCoverRect.height;
 

@@ -17,13 +17,24 @@ export function measurePlayerSurface(
   const barRect = barEl.getBoundingClientRect();
   if (barRect.width <= 0 || barRect.height <= 0) return null;
   const coverRect = coverEl ? coverEl.getBoundingClientRect() : null;
+  const z = getDocumentZoom();
   return {
     kind,
     barRect,
     coverRect: coverRect && coverRect.width > 0 ? coverRect : null,
-    radius: kind === "mini" ? Math.round(barRect.height / 2) : 22,
+    radius: kind === "mini" ? Math.round(barRect.height / (2 * z)) : 22,
     capturedAt: Date.now(),
   };
+}
+
+export function getDocumentZoom(): number {
+  if (typeof window === "undefined") return 1;
+  const raw = window.getComputedStyle(document.documentElement).zoom;
+  const parsed = Number.parseFloat(raw);
+  if (Number.isFinite(parsed) && parsed > 0.25 && parsed <= 3) {
+    return parsed;
+  }
+  return 1;
 }
 
 export function animatePlayerSurfaceMorph(
@@ -43,13 +54,14 @@ export function animatePlayerSurfaceMorph(
     return () => undefined;
   }
 
+  const z = getDocumentZoom();
   const srcCx = src.barRect.left + src.barRect.width / 2;
   const srcCy = src.barRect.top + src.barRect.height / 2;
   const dstCx = dstRect.left + dstRect.width / 2;
   const dstCy = dstRect.top + dstRect.height / 2;
 
-  const dx = srcCx - dstCx;
-  const dy = srcCy - dstCy;
+  const dx = (srcCx - dstCx) / z;
+  const dy = (srcCy - dstCy) / z;
   const sx = Math.max(0.5, Math.min(1.45, src.barRect.width / dstRect.width));
   const sy = Math.max(0.4, Math.min(1.55, src.barRect.height / dstRect.height));
 

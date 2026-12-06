@@ -287,6 +287,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const activeMediaKeyRef = useRef<string>("");
   const lastExplicitSyncAtRef = useRef(0);
   const lastDriftSeekAtRef = useRef(0);
+  const ytActiveVideoIdRef = useRef("");
+  const ytFallbackMapRef = useRef<Map<string, string>>(new Map());
+  const ytFailedByTrackRef = useRef<Map<string, Set<string>>>(new Map());
+  const ytCandidatesByTrackRef = useRef<Map<string, string[]>>(new Map());
+  const ytFallbackBusyRef = useRef(false);
+  const handleYouTubeErrorRef = useRef<(code: number) => void>(() => {});
 
   const currentRef = useRef<Track | null>(null);
   const queueRef = useRef<Track[]>([]);
@@ -517,9 +523,110 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchAndPlayRadioNext, playLocalTrack, replayCurrentTrack, saveHistory, sendPartyControl]);
 
+  const handleYouTubeError = useCallback(
+    async (errorCode: number) => {
+      // 101 / 150: embed disabled by owner; 100: removed/private; 5/2: HTML5/param playback error
+      if (![2, 5, 100, 101, 150].includes(errorCode)) return;
+      if (ytFallbackBusyRef.current) return;
+
+      const cur = currentRef.current;
+      const origVideoId = getTrackVideoId(cur);
+      if (!cur || !origVideoId) return;
+
+      const failedSet = ytFailedByTrackRef.current.get(origVideoId) ?? new Set<string>();
+      const failedVid = ytActiveVideoIdRef.current || origVideoId;
+      failedSet.add(failedVid);
+      failedSet.add(origVideoId);
+      ytFailedByTrackRef.current.set(origVideoId, failedSet);
+
+      const MAX_ALT_TRIES = 3;
+      const trySkipOrStop = () => {
+        setIsPlaying(false);
+        const inParty = Boolean(partyRef.current && partyConnectedRef.current);
+        const canAdvance = !inParty || Boolean(partyMemberRef.current?.isHost);
+        if (canAdvance && queueIndexRef.current + 1 < queueRef.current.length) {
+          handleTrackEnded();
+        } else {
+          setPartyError("Lagu ini dibatasi embed oleh YouTube dan belum ditemukan versi alternatifnya.");
+        }
+      };
+
+      if (failedSet.size > MAX_ALT_TRIES + 1) {
+        trySkipOrStop();
+        return;
+      }
+
+      ytFallbackBusyRef.current = true;
+      try {
+        let candidates = ytCandidatesByTrackRef.current.get(origVideoId);
+        if (!candidates) {
+          const query = `${cur.title} ${cur.artist} lyrics audio`.trim();
+          const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}&mode=all`);
+          if (res.ok) {
+            const items = (await res.json()) as Array<{
+              videoId?: string;
+              durationSeconds?: number;
+            }>;
+            if (Array.isArray(items)) {
+              const targetDur = cur.durationSeconds || 0;
+              const preferred: string[] = [];
+              const secondary: string[] = [];
+              const seen = new Set<string>();
+              for (const item of items) {
+                const vid = (item.videoId || "").trim();
+                if (!vid || seen.has(vid) || failedSet.has(vid)) continue;
+                seen.add(vid);
+                const d = item.durationSeconds || 0;
+                if (targetDur > 0 && d > 0 && Math.abs(d - targetDur) <= 50) {
+                  preferred.push(vid);
+                } else {
+                  secondary.push(vid);
+                }
+              }
+              candidates = [...preferred, ...secondary];
+              ytCandidatesByTrackRef.current.set(origVideoId, candidates);
+            }
+          }
+        }
+
+        // Abort if user switched tracks while fetching fallback
+        if (getTrackVideoId(currentRef.current) !== origVideoId) return;
+
+        const nextAlt = (candidates ?? []).find((vid) => !failedSet.has(vid));
+        if (!nextAlt || !ytPlayerRef.current || !ytReadyRef.current) {
+          trySkipOrStop();
+          return;
+        }
+
+        ytFallbackMapRef.current.set(origVideoId, nextAlt);
+        ytActiveVideoIdRef.current = nextAlt;
+        lastExplicitSyncAtRef.current = Date.now();
+
+        let startSec = 0;
+        if (partyRef.current && partyConnectedRef.current && partyRef.current.state.track) {
+          startSec =
+            computePlayheadMs(partyRef.current.state, clockRef.current.serverNow()) / 1000;
+        }
+        ytPlayerRef.current.loadVideoById({ videoId: nextAlt, startSeconds: Math.max(0, startSec) });
+      } catch {
+        trySkipOrStop();
+      } finally {
+        ytFallbackBusyRef.current = false;
+      }
+    },
+    [handleTrackEnded],
+  );
+
+  useEffect(() => {
+    handleYouTubeErrorRef.current = (code) => {
+      void handleYouTubeError(code);
+    };
+  }, [handleYouTubeError]);
+
   const ensureYouTubePlayer = useCallback(
     (videoId: string, startSec: number, autoplay: boolean) => {
       pendingYtLoadRef.current = { videoId, startSec, autoplay };
+      ytActiveVideoIdRef.current = videoId;
       lastExplicitSyncAtRef.current = Date.now();
 
       if (ytPlayerRef.current && ytReadyRef.current) {
@@ -542,18 +649,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           ytContainerRef.current.appendChild(mount);
 
           const initial = pendingYtLoadRef.current ?? { videoId, startSec, autoplay };
+          ytActiveVideoIdRef.current = initial.videoId;
+          const playerVars: Record<string, string | number> = {
+            autoplay: initial.autoplay ? 1 : 0,
+            controls: 1,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            start: Math.floor(initial.startSec),
+          };
+          if (typeof window !== "undefined" && window.location.origin) {
+            playerVars.origin = window.location.origin;
+          }
+
           ytPlayerRef.current = new YT.Player(mount, {
             width: 220,
             height: 124,
             videoId: initial.videoId,
-            playerVars: {
-              autoplay: initial.autoplay ? 1 : 0,
-              controls: 1,
-              playsinline: 1,
-              rel: 0,
-              modestbranding: 1,
-              start: Math.floor(initial.startSec),
-            },
+            playerVars,
             events: {
               onReady: () => {
                 ytReadyRef.current = true;
@@ -567,6 +680,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                     pending.autoplay === initial.autoplay &&
                     Math.abs(pending.startSec - initial.startSec) < 1.5;
                   if (!sameVideo) {
+                    ytActiveVideoIdRef.current = pending.videoId;
                     if (pending.autoplay) {
                       ytPlayerRef.current.loadVideoById({
                         videoId: pending.videoId,
@@ -586,6 +700,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               onStateChange: (event) => {
                 if (event.data === 1) {
                   setIsPlaying(true);
+                  setPartyError("");
                   const d = ytPlayerRef.current?.getDuration() || 0;
                   if (d > 0) setDuration(d);
                 } else if (event.data === 2 || event.data === 5) {
@@ -593,6 +708,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 } else if (event.data === 0) {
                   handleTrackEnded();
                 }
+              },
+              onError: (event) => {
+                handleYouTubeErrorRef.current(event.data);
               },
             },
           });
@@ -678,6 +796,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const mediaKey = `yt:${ytVideoId}`;
         const changed = activeMediaKeyRef.current !== mediaKey;
         activeMediaKeyRef.current = mediaKey;
+        const playableVideoId = ytFallbackMapRef.current.get(ytVideoId) || ytVideoId;
 
         const ytPlayer = ytPlayerRef.current;
         const ytReady = Boolean(ytPlayer && ytReadyRef.current);
@@ -733,7 +852,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         if (!state.isPlaying) {
           if (changed) {
-            ensureYouTubePlayer(ytVideoId, targetSec, false);
+            ensureYouTubePlayer(playableVideoId, targetSec, false);
           } else if (ytReady && ytPlayer) {
             ytPlayer.pauseVideo();
             if (Math.abs((ytPlayer.getCurrentTime() || 0) - targetSec) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
@@ -754,7 +873,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           const durMs = Number.isFinite(dur) && dur > 0 ? Math.round(dur * 1000) : null;
           const freshTarget = computePlayheadMs(state, clockRef.current.serverNow(), durMs) / 1000;
           if (changed || !ready || !player) {
-            ensureYouTubePlayer(ytVideoId, freshTarget, true);
+            ensureYouTubePlayer(playableVideoId, freshTarget, true);
           } else {
             if (Math.abs((player.getCurrentTime() || 0) - freshTarget) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
               lastDriftSeekAtRef.current = Date.now();
@@ -768,7 +887,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         };
 
         if (waitMs > 30) {
-          if (changed) ensureYouTubePlayer(ytVideoId, targetSec, false);
+          if (changed) ensureYouTubePlayer(playableVideoId, targetSec, false);
           else if (ytReady && ytPlayer) ytPlayer.pauseVideo();
           setCurrentTime(targetSec);
           leadTimerRef.current = setTimeout(startYt, waitMs);
@@ -1295,7 +1414,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (activeMediaKeyRef.current !== mediaKey) {
         activeMediaKeyRef.current = mediaKey;
         setDuration(current.durationSeconds || 0);
-        ensureYouTubePlayer(ytVideoId, 0, true);
+        const playableVideoId = ytFallbackMapRef.current.get(ytVideoId) || ytVideoId;
+        ensureYouTubePlayer(playableVideoId, 0, true);
       }
       return;
     }

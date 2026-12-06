@@ -19,7 +19,7 @@ import {
 import { usePlayer } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
 import { FullScreenPlayer } from "@/components/full-screen-player";
-import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
+import { animatePlayerSurfaceMorph, getDocumentZoom } from "@/lib/player-morph";
 import { formatDuration, getArtistHref } from "@/lib/format";
 
 export function AudioPlayer() {
@@ -70,7 +70,8 @@ export function AudioPlayer() {
     // Capture untransformed resting rect before FLIP mutates style.transform
     syncRect();
     if (src) {
-      const radius = Math.round(barEl.getBoundingClientRect().height / 2) || 31;
+      const z = getDocumentZoom();
+      const radius = Math.round(barEl.getBoundingClientRect().height / (2 * z)) || 31;
       cancelMorph = animatePlayerSurfaceMorph(src, barEl, radius);
     }
 
