@@ -25,11 +25,27 @@ export function SongCard({ song }: { song: CardSong }) {
   const [playlists, setPlaylists] = useState<{ id: string; name: string }[]>([]);
   const [message, setMessage] = useState("");
 
+  const genreName = typeof song.genre === "string" ? song.genre : song.genre?.name;
+  const videoId = song.youtubeVideoId || (song.id.startsWith("yt:") ? song.id.slice(3) : "");
+  const coverSrc = song.thumbnailUrl || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "");
+
   async function toggleFavorite() {
     setBusy(true);
     try {
-      const response = await fetch(`/api/favorites/${song.id}`, {
+      const response = await fetch(`/api/favorites/${encodeURIComponent(song.id)}`, {
         method: favorite ? "DELETE" : "POST",
+        ...(favorite
+          ? {}
+          : {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: song.title,
+                artist: song.artist,
+                durationSeconds: song.durationSeconds,
+                thumbnailUrl: coverSrc,
+                genre: genreName || "YouTube Music",
+              }),
+            }),
       });
       if (response.status === 401) {
         setMessage("Login untuk menyimpan favorit.");
@@ -60,14 +76,19 @@ export function SongCard({ song }: { song: CardSong }) {
     const response = await fetch(`/api/playlists/${playlistId}/songs`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ songId: song.id }),
+      body: JSON.stringify({
+        songId: song.id,
+        videoId,
+        title: song.title,
+        artist: song.artist,
+        durationSeconds: song.durationSeconds,
+        thumbnailUrl: coverSrc,
+        genre: genreName || "YouTube Music",
+      }),
     });
     setMessage(response.ok ? "Lagu ditambahkan ke playlist." : "Gagal menambahkan lagu.");
     setShowPlaylists(false);
   }
-
-  const genreName = typeof song.genre === "string" ? song.genre : song.genre?.name;
-  const coverSrc = song.thumbnailUrl || `/api/songs/${song.id}/cover`;
 
   return (
     <article className="song-card">

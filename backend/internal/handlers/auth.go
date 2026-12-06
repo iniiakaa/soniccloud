@@ -189,16 +189,15 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) Profile(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
 	var createdAt string
-	var songsCount, playlistsCount, favoritesCount int
+	var playlistsCount, favoritesCount int
 	err := h.db.QueryRow(
 		r.Context(),
 		`SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-		        (SELECT COUNT(*)::int FROM songs WHERE owner_id = u.id),
 		        (SELECT COUNT(*)::int FROM playlists WHERE user_id = u.id),
 		        (SELECT COUNT(*)::int FROM favorites WHERE user_id = u.id)
 		 FROM users u WHERE u.id = $1::uuid`,
 		u.ID,
-	).Scan(&createdAt, &songsCount, &playlistsCount, &favoritesCount)
+	).Scan(&createdAt, &playlistsCount, &favoritesCount)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal memuat profil.")
 		return
@@ -213,7 +212,6 @@ func (h *AuthHandler) Profile(w http.ResponseWriter, r *http.Request) {
 			"createdAt":   createdAt,
 		},
 		"stats": map[string]int{
-			"songs":     songsCount,
 			"playlists": playlistsCount,
 			"favorites": favoritesCount,
 		},

@@ -140,3 +140,43 @@ func TestExtractRadioResultsFromInnerTube(t *testing.T) {
 		t.Fatalf("unexpected radio item: %+v", items[0])
 	}
 }
+
+func TestExtractGenresAndPlaylistIDFromInnerTube(t *testing.T) {
+	genreSample := map[string]any{
+		"contents": []any{
+			map[string]any{
+				"musicNavigationButtonRenderer": map[string]any{
+					"buttonText": map[string]any{"runs": []any{map[string]any{"text": "Pop"}}},
+					"clickCommand": map[string]any{
+						"browseEndpoint": map[string]any{"params": "ggMPOg1uX1"},
+					},
+				},
+			},
+			map[string]any{
+				"musicNavigationButtonRenderer": map[string]any{
+					"buttonText": map[string]any{"runs": []any{map[string]any{"text": "Pop"}}},
+					"clickCommand": map[string]any{
+						"browseEndpoint": map[string]any{"params": "ggMPOg1uX1"},
+					},
+				},
+			},
+		},
+	}
+	genres := ExtractGenresFromInnerTube(genreSample)
+	if len(genres) != 1 || genres[0].ID != "ggMPOg1uX1" || genres[0].Name != "Pop" {
+		t.Fatalf("unexpected genres: %+v", genres)
+	}
+
+	chartSample := map[string]any{
+		"contents": map[string]any{
+			"musicTwoRowItemRenderer": map[string]any{
+				"navigationEndpoint": map[string]any{
+					"browseEndpoint": map[string]any{"browseId": "VLOLAK5uy_testplaylist"},
+				},
+			},
+		},
+	}
+	if got := ExtractFirstBrowsePlaylistIDFromInnerTube(chartSample); got != "VLOLAK5uy_testplaylist" {
+		t.Fatalf("expected VLOLAK5uy_testplaylist, got %q", got)
+	}
+}

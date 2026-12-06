@@ -106,7 +106,6 @@ type PlayerContextValue = {
 const PARTY_STORAGE_KEY = "soniccloud_active_party";
 const RADIO_STORAGE_KEY = "soniccloud_radio_autoplay";
 const DRIFT_TOLERANCE_SEC = 0.55;
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
@@ -302,15 +301,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const saveHistory = useCallback(
     (track: Track | null = currentRef.current) => {
-      if (!track || !UUID_REGEX.test(track.id)) return;
+      if (!track) return;
+      const videoId = getTrackVideoId(track);
+      if (!videoId) return;
       const sec = getActiveTimeSec(track);
       if (sec < 3 || lastSaved.current === track.id) return;
       lastSaved.current = track.id;
+      const genre = typeof track.genre === "string" ? track.genre : track.genre?.name ?? "YouTube Music";
       fetch("/api/history", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           songId: track.id,
+          videoId,
+          title: track.title,
+          artist: track.artist,
+          durationSeconds: track.durationSeconds,
+          thumbnailUrl: track.thumbnailUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          genre,
           listenedSeconds: Math.floor(sec),
         }),
       }).catch(() => undefined);

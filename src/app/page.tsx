@@ -68,8 +68,8 @@ export default async function HomePage() {
         </div>
         <div className="relative z-10 hidden md:block">
           <div
-            className="grid place-items-center rounded-2xl border border-white/10 bg-white/5 shadow-2xl"
-            style={{ width: 124, height: 124, fontSize: 54 }}
+            className="grid place-items-center rounded-2xl border border-[#c24423]/20 bg-[#eae2d7] text-[#c24423] shadow-inner"
+            style={{ width: 118, height: 118, fontSize: 52 }}
           >
             ♫
           </div>
@@ -78,10 +78,10 @@ export default async function HomePage() {
 
       <div className="section-heading">
         <div>
-          <h2>Rilisan terbaru</h2>
-          <p>{songs.length} lagu terbaru di katalog SonicCloud</p>
+          <h2>Trending YouTube Music</h2>
+          <p>{songs.length} lagu populer langsung dari Google</p>
         </div>
-        <Link href="/search" className="text-xs font-semibold text-[#fa586a] hover:underline">
+        <Link href="/search" className="text-xs font-semibold text-[#c24423] hover:underline">
           Lihat semua →
         </Link>
       </div>
@@ -95,7 +95,7 @@ export default async function HomePage() {
           <div className="section-heading">
             <div>
               <h2 className="flex items-center gap-2">
-                <Sparkles size={18} className="text-[#fa586a]" />
+                <Sparkles size={18} className="text-[#c24423]" />
                 Rekomendasi untukmu
               </h2>
               <p>Dipilih berdasarkan riwayat putar dan genre favoritmu</p>
@@ -110,7 +110,7 @@ export default async function HomePage() {
           <div className="section-heading">
             <div>
               <h2 className="flex items-center gap-2">
-                <TrendingUp size={18} className="text-[#fa586a]" />
+                <TrendingUp size={18} className="text-[#c24423]" />
                 Sedang populer
               </h2>
               <p>Lagu yang paling sering diputar dan disukai</p>
@@ -127,7 +127,7 @@ export default async function HomePage() {
               <h2>Rekomendasi playlist</h2>
               <p>Playlist publik pilihan untuk menemani harimu</p>
             </div>
-            <Link href="/playlists" className="text-xs font-semibold text-[#fa586a] hover:underline">
+            <Link href="/playlists" className="text-xs font-semibold text-[#c24423] hover:underline">
               Lihat playlist →
             </Link>
           </div>
@@ -149,15 +149,15 @@ export default async function HomePage() {
 
       <div className="section-heading">
         <div>
-          <h2>Jelajahi genre</h2>
-          <p>Pilih kategori musik favoritmu</p>
+          <h2>Jelajahi genre &amp; suasana</h2>
+          <p>Kategori langsung dari Google YouTube Music</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {genres.map((genre) => (
+        {genres.slice(0, 24).map((genre) => (
           <Link
             key={genre.id}
-            href={`/search?genreId=${genre.id}`}
+            href={`/search?genreId=${encodeURIComponent(genre.id)}&genre=${encodeURIComponent(genre.name)}`}
             className="button button-outline button-small"
           >
             <Music2 size={13} />

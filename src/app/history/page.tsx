@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { fetchGoApi, getSessionUser } from "@/lib/go-api";
-import { SongGrid } from "@/components/song-grid";
+import { TrackListPanel } from "@/components/track-list-panel";
 
 type HistoryRow = {
   id: string;
@@ -46,9 +46,9 @@ export default async function HistoryPage() {
 
   return (
     <>
-      <h1 className="page-title">Riwayat pemutaran</h1>
-      <p className="page-subtitle">Lagu yang terakhir kamu dengarkan.</p>
-      <SongGrid songs={songs} empty="Belum ada riwayat pemutaran." />
+      <h1 className="page-title">Terakhir Diputar</h1>
+      <p className="page-subtitle">Riwayat lagu YouTube Music yang terakhir kamu dengarkan.</p>
+      <TrackListPanel tracks={songs} empty="Belum ada riwayat pemutaran." />
     </>
   );
 }

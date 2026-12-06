@@ -556,53 +556,15 @@ func (h *PartyHandler) resolvePublishedTrack(ctx context.Context, raw *protocol.
 		return nil, errors.New("songId lagu wajib diisi.")
 	}
 	songID := strings.TrimSpace(raw.SongID)
-	if h.db == nil || !httpx.IsUUID(songID) {
-		return &protocol.Track{
-			SongID:       songID,
-			SourceType:   raw.SourceType,
-			VideoID:      raw.VideoID,
-			Title:        strings.TrimSpace(raw.Title),
-			Artist:       strings.TrimSpace(raw.Artist),
-			Genre:        raw.Genre,
-			ThumbnailURL: raw.ThumbnailURL,
-			DurationMs:   raw.DurationMs,
-			FromAutoplay: raw.FromAutoplay,
-		}, nil
-	}
-
-	var title, artist, genreName, sourceType string
-	var durationSec int
-	var coverKey, ytVideoID, ytThumb *string
-	err := h.db.QueryRow(
-		ctx,
-		`SELECT s.title, s.artist, g.name, s.duration_seconds, s.cover_object_key,
-		        s.source_type::text, s.youtube_video_id, s.thumbnail_url
-		 FROM songs s
-		 JOIN genres g ON g.id = s.genre_id
-		 WHERE s.id = $1::uuid AND s.status = 'PUBLISHED'`,
-		songID,
-	).Scan(&title, &artist, &genreName, &durationSec, &coverKey, &sourceType, &ytVideoID, &ytThumb)
-	if err != nil {
-		return nil, errors.New("Lagu tidak ditemukan atau belum dipublikasikan.")
-	}
-
-	durMs := int64(durationSec) * 1000
-	var thumbPtr *string
-	if coverKey != nil && *coverKey != "" {
-		thumb := "/api/songs/" + songID + "/cover"
-		thumbPtr = &thumb
-	} else if ytThumb != nil && *ytThumb != "" {
-		thumbPtr = ytThumb
-	}
 	return &protocol.Track{
 		SongID:       songID,
-		SourceType:   sourceType,
-		VideoID:      ytVideoID,
-		Title:        title,
-		Artist:       artist,
-		Genre:        &genreName,
-		ThumbnailURL: thumbPtr,
-		DurationMs:   &durMs,
+		SourceType:   raw.SourceType,
+		VideoID:      raw.VideoID,
+		Title:        strings.TrimSpace(raw.Title),
+		Artist:       strings.TrimSpace(raw.Artist),
+		Genre:        raw.Genre,
+		ThumbnailURL: raw.ThumbnailURL,
+		DurationMs:   raw.DurationMs,
 		FromAutoplay: raw.FromAutoplay,
 	}, nil
 }

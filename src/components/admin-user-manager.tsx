@@ -11,7 +11,7 @@ type AdminUser = {
   role: string;
   isActive: boolean;
   createdAt: string;
-  _count: { songs: number; playlists: number };
+  _count: { playlists: number; favorites: number };
 };
 
 export function AdminUserManager({
@@ -192,7 +192,7 @@ export function AdminUserManager({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama, email, atau peran..."
-            className="w-full rounded-lg border border-white/10 bg-[#1c1c1e] pl-9 pr-3 py-2 text-sm outline-none"
+            className="w-full rounded-xl border border-black/10 bg-[#eae2d7] pl-9 pr-3 py-2 text-sm outline-none"
           />
         </div>
         <button
@@ -214,10 +214,10 @@ export function AdminUserManager({
 
       {showCreate && (
         <form
-          className="rounded-xl border border-white/10 bg-[#1c1c1e] p-4 form-stack"
+          className="rounded-2xl border border-black/10 bg-[#f4efea] p-4 form-stack"
           onSubmit={handleCreate}
         >
-          <h3 className="text-sm font-bold text-white">Tambah Pengguna Baru</h3>
+          <h3 className="text-sm font-bold text-[#241f1b]">Tambah Pengguna Baru</h3>
           <div className="form-grid">
             <label>
               Nama tampilan
@@ -253,11 +253,11 @@ export function AdminUserManager({
 
       {editing && (
         <form
-          className="rounded-xl border border-[#fa586a]/40 bg-[#1c1c1e] p-4 form-stack"
+          className="rounded-2xl border border-[#c24423]/35 bg-[#f4efea] p-4 form-stack"
           onSubmit={handleUpdate}
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white">Edit Pengguna: {editing.email}</h3>
+            <h3 className="text-sm font-bold text-[#241f1b]">Edit Pengguna: {editing.email}</h3>
             <button
               type="button"
               className="small-action"
@@ -358,7 +358,7 @@ export function AdminUserManager({
                 <tr key={user.id}>
                   <td>
                     <b>{user.displayName}</b>
-                    {isSelf && <span className="ml-2 text-[10px] text-[#fa586a]">(Anda)</span>}
+                    {isSelf && <span className="ml-2 text-[10px] text-[#c24423]">(Anda)</span>}
                     <br />
                     <span className="text-muted">{user.email}</span>
                   </td>
@@ -366,14 +366,14 @@ export function AdminUserManager({
                   <td>
                     <span
                       className={
-                        user.isActive ? "text-[#32d74b] font-semibold" : "text-[#ff6961] font-semibold"
+                        user.isActive ? "text-[#1f8a5b] font-semibold" : "text-[#b83227] font-semibold"
                       }
                     >
                       {user.isActive ? "Aktif" : "Nonaktif"}
                     </span>
                   </td>
                   <td>
-                    {user._count.songs} lagu · {user._count.playlists} playlist
+                    {user._count.playlists} playlist · {user._count.favorites} favorit
                   </td>
                   <td>
                     <div className="flex flex-wrap items-center gap-1.5">

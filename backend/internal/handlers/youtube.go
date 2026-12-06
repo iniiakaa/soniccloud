@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,20 +25,48 @@ import (
 
 var ytVideoIDRegex = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
-// YouTubeHandler resolves YouTube search queries, URLs, and imports tracks into SonicCloud.
+// YouTubeHandler resolves YouTube Music search, genres, charts, radio, and URLs.
 type YouTubeHandler struct {
 	db   *pgxpool.Pool
+	auth *auth.Service
 	http *http.Client
+
+	cacheMu     sync.RWMutex
+	genresCache []GoogleGenreDTO
+	genresAt    time.Time
+	chartsCache []GoogleSongDTO
+	chartsAt    time.Time
 }
 
 // NewYouTubeHandler constructs a YouTubeHandler.
-func NewYouTubeHandler(db *pgxpool.Pool) *YouTubeHandler {
+func NewYouTubeHandler(db *pgxpool.Pool, authSvc *auth.Service) *YouTubeHandler {
 	return &YouTubeHandler{
-		db: db,
+		db:   db,
+		auth: authSvc,
 		http: &http.Client{
 			Timeout: 10 * time.Second,
 		},
 	}
+}
+
+// GoogleGenreDTO represents a live genre/mood category from Google YouTube Music.
+type GoogleGenreDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// GoogleSongDTO represents a playable track sourced from Google YouTube Music.
+type GoogleSongDTO struct {
+	ID              string  `json:"id"`
+	Title           string  `json:"title"`
+	Artist          string  `json:"artist"`
+	Album           *string `json:"album"`
+	DurationSeconds int     `json:"durationSeconds"`
+	Genre           string  `json:"genre"`
+	SourceType      string  `json:"sourceType"`
+	YouTubeVideoID  string  `json:"youtubeVideoId"`
+	ThumbnailURL    string  `json:"thumbnailUrl"`
+	IsFavorite      bool    `json:"isFavorite"`
 }
 
 // YouTubeTrackDTO represents a playable YouTube search/oEmbed result.
@@ -128,133 +157,350 @@ func (h *YouTubeHandler) Search(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, results)
 }
 
-type importYouTubeRequest struct {
-	VideoID         string `json:"videoId"`
-	Title           string `json:"title"`
-	Artist          string `json:"artist"`
-	DurationSeconds int    `json:"durationSeconds"`
-	ThumbnailURL    string `json:"thumbnailUrl"`
-	GenreID         string `json:"genreId"`
+// ListGenres handles GET /api/genres by fetching live moods & genres from Google YouTube Music.
+func (h *YouTubeHandler) ListGenres(w http.ResponseWriter, r *http.Request) {
+	genres, err := h.FetchGoogleGenres(r.Context())
+	if err != nil {
+		log.Printf("GOOGLE_GENRES_ERROR: %v", err)
+		httpx.Error(w, http.StatusBadGateway, "Gagal memuat genre dari Google YouTube Music.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, genres)
 }
 
-// ImportTrack upserts a YouTube video as a PUBLISHED song in PostgreSQL so it can
-// be favorited, added to playlists, and logged in listening history.
-func (h *YouTubeHandler) ImportTrack(w http.ResponseWriter, r *http.Request) {
-	user := auth.CurrentUser(r.Context())
+// ListSongs handles GET /api/songs?q=...&genreId=...&genre=...&limit=... using live Google YouTube Music data.
+func (h *YouTubeHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	genreID := strings.TrimSpace(r.URL.Query().Get("genreId"))
+	genreName := strings.TrimSpace(r.URL.Query().Get("genre"))
+	limit := 12
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 && n <= 40 {
+			limit = n
+		}
+	}
 
-	var req importYouTubeRequest
-	if err := httpx.DecodeJSON(w, r, &req, 16*1024); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "Data lagu YouTube tidak valid.")
+	var songs []GoogleSongDTO
+	var err error
+	switch {
+	case q != "":
+		if vid := ExtractYouTubeVideoID(q); vid != "" {
+			var track YouTubeTrackDTO
+			track, err = h.fetchOEmbed(r.Context(), vid)
+			if err == nil {
+				songs = toGoogleSongs([]YouTubeTrackDTO{track}, "YouTube Music")
+			}
+		} else {
+			var tracks []YouTubeTrackDTO
+			tracks, err = h.searchYouTubeMusic(r.Context(), q)
+			if err == nil {
+				if len(tracks) > limit {
+					tracks = tracks[:limit]
+				}
+				songs = toGoogleSongs(tracks, "YouTube Music")
+			}
+		}
+	case genreID != "" || genreName != "":
+		songs, err = h.FetchGoogleGenreSongs(r.Context(), genreID, genreName, limit)
+	default:
+		songs, err = h.FetchGoogleChartSongs(r.Context(), limit)
+	}
+
+	if err != nil {
+		log.Printf("GOOGLE_SONGS_ERROR: %v", err)
+		httpx.Error(w, http.StatusBadGateway, "Gagal memuat lagu dari Google YouTube Music.")
 		return
 	}
 
-	videoID := ExtractYouTubeVideoID(req.VideoID)
-	if videoID == "" {
-		httpx.Error(w, http.StatusBadRequest, "Video ID atau URL YouTube tidak valid.")
-		return
+	songs = h.attachFavorites(r.Context(), r, songs)
+	httpx.JSON(w, http.StatusOK, songs)
+}
+
+// FetchGoogleGenres returns cached or fresh genres/moods from YouTube Music FEmusic_moods_and_genres.
+func (h *YouTubeHandler) FetchGoogleGenres(ctx context.Context) ([]GoogleGenreDTO, error) {
+	h.cacheMu.RLock()
+	if len(h.genresCache) > 0 && time.Since(h.genresAt) < 15*time.Minute {
+		out := make([]GoogleGenreDTO, len(h.genresCache))
+		copy(out, h.genresCache)
+		h.cacheMu.RUnlock()
+		return out, nil
+	}
+	h.cacheMu.RUnlock()
+
+	parsed, err := h.browseYouTubeMusic(ctx, "FEmusic_moods_and_genres", "")
+	if err != nil {
+		return nil, err
+	}
+	genres := ExtractGenresFromInnerTube(parsed)
+	if len(genres) == 0 {
+		return nil, errors.New("no genres found in YouTube Music response")
 	}
 
-	title := strings.TrimSpace(req.Title)
-	artist := strings.TrimSpace(req.Artist)
-	thumb := strings.TrimSpace(req.ThumbnailURL)
+	h.cacheMu.Lock()
+	h.genresCache = genres
+	h.genresAt = time.Now()
+	h.cacheMu.Unlock()
+	return genres, nil
+}
 
-	if title == "" || artist == "" {
-		if meta, err := h.fetchOEmbed(r.Context(), videoID); err == nil {
-			if title == "" {
-				title = meta.Title
-			}
-			if artist == "" {
-				artist = meta.Artist
-			}
-			if thumb == "" {
-				thumb = meta.ThumbnailURL
+// FetchGoogleChartSongs returns trending tracks from YouTube Music FEmusic_charts.
+func (h *YouTubeHandler) FetchGoogleChartSongs(ctx context.Context, limit int) ([]GoogleSongDTO, error) {
+	h.cacheMu.RLock()
+	if len(h.chartsCache) > 0 && time.Since(h.chartsAt) < 10*time.Minute {
+		n := limit
+		if n > len(h.chartsCache) {
+			n = len(h.chartsCache)
+		}
+		out := make([]GoogleSongDTO, n)
+		copy(out, h.chartsCache[:n])
+		h.cacheMu.RUnlock()
+		return out, nil
+	}
+	h.cacheMu.RUnlock()
+
+	var songs []GoogleSongDTO
+	if chartsRoot, err := h.browseYouTubeMusic(ctx, "FEmusic_charts", ""); err == nil {
+		if plID := ExtractFirstBrowsePlaylistIDFromInnerTube(chartsRoot); plID != "" {
+			if plRoot, err := h.browseYouTubeMusic(ctx, plID, ""); err == nil {
+				tracks := ExtractMusicResultsFromInnerTube(plRoot, 25)
+				songs = toGoogleSongs(tracks, "Trending Indonesia")
 			}
 		}
 	}
 
-	if title == "" {
-		title = "YouTube Track " + videoID
-	}
-	if artist == "" {
-		artist = "YouTube"
-	}
-	if thumb == "" {
-		thumb = fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", videoID)
-	}
-	title = truncateRunes(title, 200)
-	artist = truncateRunes(artist, 150)
-
-	dur := req.DurationSeconds
-	if dur <= 0 || dur > 86400 {
-		dur = 180
-	}
-
-	genreID := strings.TrimSpace(req.GenreID)
-	if httpx.IsUUID(genreID) {
-		var exists bool
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM genres WHERE id = $1::uuid)`, genreID).Scan(&exists); err != nil || !exists {
-			genreID = ""
-		}
-	} else {
-		genreID = ""
-	}
-	if genreID == "" {
-		err := h.db.QueryRow(
-			r.Context(),
-			`SELECT id::text FROM genres ORDER BY CASE WHEN name = 'Pop' THEN 0 ELSE 1 END, name ASC LIMIT 1`,
-		).Scan(&genreID)
+	if len(songs) == 0 {
+		tracks, err := h.searchYouTubeMusic(ctx, "top hits indonesia music")
 		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "Genre default belum tersedia.")
+			return nil, err
+		}
+		songs = toGoogleSongs(tracks, "Top Hits")
+	}
+
+	h.cacheMu.Lock()
+	h.chartsCache = songs
+	h.chartsAt = time.Now()
+	h.cacheMu.Unlock()
+
+	if len(songs) > limit {
+		return songs[:limit], nil
+	}
+	return songs, nil
+}
+
+// FetchGoogleGenreSongs returns songs for a Google YouTube Music genre/mood category.
+func (h *YouTubeHandler) FetchGoogleGenreSongs(ctx context.Context, genreParams, genreName string, limit int) ([]GoogleSongDTO, error) {
+	label := genreName
+	if label == "" {
+		label = "YouTube Music"
+	}
+
+	if genreParams != "" {
+		if catRoot, err := h.browseYouTubeMusic(ctx, "FEmusic_moods_and_genres_category", genreParams); err == nil {
+			if plID := ExtractFirstBrowsePlaylistIDFromInnerTube(catRoot); plID != "" {
+				if plRoot, err := h.browseYouTubeMusic(ctx, plID, ""); err == nil {
+					tracks := ExtractMusicResultsFromInnerTube(plRoot, limit)
+					if len(tracks) > 0 {
+						return toGoogleSongs(tracks, label), nil
+					}
+				}
+			}
+		}
+	}
+
+	query := strings.TrimSpace(genreName)
+	if query == "" {
+		query = "popular music"
+	} else {
+		query += " music"
+	}
+	tracks, err := h.searchYouTubeMusic(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if len(tracks) > limit {
+		tracks = tracks[:limit]
+	}
+	return toGoogleSongs(tracks, label), nil
+}
+
+func (h *YouTubeHandler) browseYouTubeMusic(ctx context.Context, browseID, params string) (any, error) {
+	payload := map[string]any{
+		"context": map[string]any{
+			"client": map[string]any{
+				"clientName":    "WEB_REMIX",
+				"clientVersion": "1.20241127.01.00",
+				"hl":            "id",
+				"gl":            "ID",
+			},
+		},
+		"browseId": browseID,
+	}
+	if params != "" {
+		payload["params"] = params
+	}
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://music.youtube.com")
+	req.Header.Set("Referer", "https://music.youtube.com/")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+	resp, err := h.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("ytmusic browse status %d", resp.StatusCode)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil, err
+	}
+	return parsed, nil
+}
+
+func (h *YouTubeHandler) attachFavorites(ctx context.Context, r *http.Request, songs []GoogleSongDTO) []GoogleSongDTO {
+	if h.auth == nil || h.db == nil || len(songs) == 0 {
+		return songs
+	}
+	user, ok := h.auth.ResolveUser(r)
+	if !ok || user == nil {
+		return songs
+	}
+
+	videoIDs := make([]string, 0, len(songs))
+	for _, s := range songs {
+		if s.YouTubeVideoID != "" {
+			videoIDs = append(videoIDs, s.YouTubeVideoID)
+		}
+	}
+	if len(videoIDs) == 0 {
+		return songs
+	}
+
+	rows, err := h.db.Query(
+		ctx,
+		`SELECT video_id FROM favorites WHERE user_id = $1::uuid AND video_id = ANY($2)`,
+		user.ID, videoIDs,
+	)
+	if err != nil {
+		return songs
+	}
+	defer rows.Close()
+
+	favSet := make(map[string]bool)
+	for rows.Next() {
+		var vid string
+		if rows.Scan(&vid) == nil {
+			favSet[vid] = true
+		}
+	}
+	for i := range songs {
+		if favSet[songs[i].YouTubeVideoID] {
+			songs[i].IsFavorite = true
+		}
+	}
+	return songs
+}
+
+func toGoogleSongs(tracks []YouTubeTrackDTO, genreLabel string) []GoogleSongDTO {
+	if genreLabel == "" {
+		genreLabel = "YouTube Music"
+	}
+	out := make([]GoogleSongDTO, 0, len(tracks))
+	for _, t := range tracks {
+		out = append(out, GoogleSongDTO{
+			ID:              "yt:" + t.VideoID,
+			Title:           t.Title,
+			Artist:          t.Artist,
+			DurationSeconds: t.DurationSeconds,
+			Genre:           genreLabel,
+			SourceType:      "YOUTUBE",
+			YouTubeVideoID:  t.VideoID,
+			ThumbnailURL:    t.ThumbnailURL,
+		})
+	}
+	return out
+}
+
+// ExtractGenresFromInnerTube walks a YouTube Music FEmusic_moods_and_genres response
+// and extracts category buttons.
+func ExtractGenresFromInnerTube(root any) []GoogleGenreDTO {
+	seen := make(map[string]bool)
+	out := make([]GoogleGenreDTO, 0)
+	var walk func(node any)
+	walk = func(node any) {
+		switch v := node.(type) {
+		case map[string]any:
+			if btn, ok := v["musicNavigationButtonRenderer"].(map[string]any); ok {
+				name := extractRunsText(btn["buttonText"])
+				if cc, ok := btn["clickCommand"].(map[string]any); ok {
+					if be, ok := cc["browseEndpoint"].(map[string]any); ok {
+						params, _ := be["params"].(string)
+						if name != "" && params != "" && !seen[params] {
+							seen[params] = true
+							out = append(out, GoogleGenreDTO{ID: params, Name: name})
+						}
+					}
+				}
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(root)
+	return out
+}
+
+// ExtractFirstBrowsePlaylistIDFromInnerTube finds the first YouTube Music VL* playlist browseId in a browse response.
+func ExtractFirstBrowsePlaylistIDFromInnerTube(root any) string {
+	var found string
+	var walk func(node any)
+	walk = func(node any) {
+		if found != "" {
 			return
 		}
+		switch v := node.(type) {
+		case map[string]any:
+			if item, ok := v["musicTwoRowItemRenderer"].(map[string]any); ok {
+				if nav, ok := item["navigationEndpoint"].(map[string]any); ok {
+					if be, ok := nav["browseEndpoint"].(map[string]any); ok {
+						if bid, ok := be["browseId"].(string); ok && strings.HasPrefix(bid, "VL") {
+							found = bid
+							return
+						}
+					}
+				}
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
 	}
-
-	newID, err := httpx.NewUUID()
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan lagu YouTube.")
-		return
-	}
-
-	var id, outTitle, outArtist, outGenre, outSource, outVideoID, outThumb string
-	var outDuration int
-	err = h.db.QueryRow(
-		r.Context(),
-		`INSERT INTO songs (
-			id, owner_id, genre_id, title, artist, duration_seconds,
-			source_type, youtube_video_id, thumbnail_url,
-			status, published_at, created_at, updated_at
-		) VALUES (
-			$1::uuid, $2::uuid, $3::uuid, $4, $5, $6,
-			'YOUTUBE', $7, $8,
-			'PUBLISHED', NOW(), NOW(), NOW()
-		)
-		ON CONFLICT (youtube_video_id) DO UPDATE
-		SET updated_at = NOW(),
-		    status = 'PUBLISHED',
-		    thumbnail_url = COALESCE(songs.thumbnail_url, EXCLUDED.thumbnail_url)
-		RETURNING id::text, title, artist, duration_seconds, source_type::text, youtube_video_id, COALESCE(thumbnail_url, '')`,
-		newID, user.ID, genreID, title, artist, dur, videoID, thumb,
-	).Scan(&id, &outTitle, &outArtist, &outDuration, &outSource, &outVideoID, &outThumb)
-	if err != nil {
-		log.Printf("YOUTUBE_IMPORT_ERROR: %v", err)
-		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan lagu YouTube.")
-		return
-	}
-
-	_ = h.db.QueryRow(r.Context(), `SELECT g.name FROM songs s JOIN genres g ON g.id = s.genre_id WHERE s.id = $1::uuid`, id).Scan(&outGenre)
-
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"song": map[string]any{
-			"id":              id,
-			"title":           outTitle,
-			"artist":          outArtist,
-			"durationSeconds": outDuration,
-			"sourceType":      outSource,
-			"youtubeVideoId":  outVideoID,
-			"thumbnailUrl":    outThumb,
-			"genre":           outGenre,
-		},
-	})
+	walk(root)
+	return found
 }
 
 func (h *YouTubeHandler) fetchOEmbed(ctx context.Context, videoID string) (YouTubeTrackDTO, error) {

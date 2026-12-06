@@ -1,4 +1,5 @@
 "use client";
+import { useRef } from "react";
 import Link from "next/link";
 import {
   Maximize2,
@@ -14,6 +15,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
+import { DynamicCover } from "@/components/dynamic-cover";
 import { FullScreenPlayer } from "@/components/full-screen-player";
 import { formatDuration } from "@/lib/format";
 
@@ -36,21 +38,27 @@ export function AudioPlayer() {
     toggleShuffle,
     cycleRepeat,
     toggleRadioAutoplay,
+    fullScreenOpen,
     setFullScreenOpen,
     party,
     partyConnected,
   } = usePlayer();
 
-  if (!current && !party) return null;
+  const miniBarRef = useRef<HTMLDivElement | null>(null);
+  const miniCoverRef = useRef<HTMLDivElement | null>(null);
 
-  const coverSrc =
-    current?.thumbnailUrl ||
-    (current && !current.id.startsWith("yt:") ? `/api/songs/${current.id}/cover` : "");
+  if (!current && !party) return null;
 
   return (
     <>
       <div className="player-dock">
-        <div className="player-bar" role="region" aria-label="Pemutar Musik">
+        <div
+          ref={miniBarRef}
+          className={`player-bar ${fullScreenOpen ? "is-morphed" : ""}`}
+          role="region"
+          aria-label="Pemutar Musik"
+        >
+          <DynamicCover track={current} isPlaying={isPlaying} mode="ambient" />
           <div className="player-transport">
             <button
               className={`transport-btn hidden sm:grid ${shuffle ? "is-active" : ""}`}
@@ -117,24 +125,13 @@ export function AudioPlayer() {
               aria-label="Perbesar player & lihat lirik"
               title="Perbesar player & lihat lirik"
             >
-              {coverSrc ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={coverSrc}
-                  alt=""
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-              ) : (
-                <span className="text-xs text-muted">♫</span>
-              )}
-              {current && (
-                <span className="lcd-expand-badge" aria-hidden="true">
-                  <Maximize2 size={13} />
-                </span>
-              )}
+              <DynamicCover
+                ref={miniCoverRef}
+                track={current}
+                isPlaying={isPlaying}
+                mode="mini"
+                showExpandBadge={Boolean(current)}
+              />
             </button>
             <div className="lcd-meta">
               <button
@@ -215,13 +212,13 @@ export function AudioPlayer() {
                 step={0.02}
                 value={volume}
                 onChange={(e) => setVolume(Number(e.target.value))}
-                className="w-16 accent-[#fa586a] cursor-pointer"
+                className="w-16 accent-[#d99352] cursor-pointer"
               />
             </div>
           </div>
         </div>
       </div>
-      <FullScreenPlayer />
+      <FullScreenPlayer miniBarRef={miniBarRef} miniCoverRef={miniCoverRef} />
     </>
   );
 }

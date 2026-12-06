@@ -16,7 +16,6 @@ import (
 	"soniccloud/backend/internal/httpx"
 	"soniccloud/backend/internal/hub"
 	"soniccloud/backend/internal/party"
-	"soniccloud/backend/internal/storage"
 )
 
 func main() {
@@ -31,25 +30,15 @@ func main() {
 	}
 	defer pool.Close()
 
-	store, err := storage.New(ctx, cfg)
-	if err != nil {
-		log.Fatalf("storage init failed: %v", err)
-	}
-	if store == nil {
-		log.Printf("WARNING: S3 storage is not configured; upload/stream endpoints will return an error until S3_* env vars are set")
-	}
-
 	authSvc := auth.NewService(cfg, pool)
 	authHandler := handlers.NewAuthHandler(cfg, pool)
-	genreHandler := handlers.NewGenreHandler(pool)
-	songHandler := handlers.NewSongHandler(pool, store, authSvc)
-	youtubeHandler := handlers.NewYouTubeHandler(pool)
+	youtubeHandler := handlers.NewYouTubeHandler(pool, authSvc)
 	lyricsHandler := handlers.NewLyricsHandler()
 	playlistHandler := handlers.NewPlaylistHandler(pool)
-	recommendationHandler := handlers.NewRecommendationHandler(pool, authSvc)
+	recommendationHandler := handlers.NewRecommendationHandler(pool, authSvc, youtubeHandler)
 	favoriteHandler := handlers.NewFavoriteHandler(pool)
 	historyHandler := handlers.NewHistoryHandler(pool)
-	adminHandler := handlers.NewAdminHandler(pool, store)
+	adminHandler := handlers.NewAdminHandler(pool)
 
 	partyStore := party.NewPartyStore(cfg)
 	partyHub := hub.NewHub()
@@ -91,16 +80,13 @@ func main() {
 	mux.HandleFunc("GET /api/profile", authSvc.RequireUser(authHandler.Profile))
 	mux.HandleFunc("PATCH /api/profile", authSvc.RequireUser(authHandler.UpdateProfile))
 
-	// Genres, Songs, Recommendations, YouTube & Lyrics
-	mux.HandleFunc("GET /api/genres", genreHandler.List)
+	// Google YouTube Music Genres, Songs, Recommendations, Radio & Lyrics
+	mux.HandleFunc("GET /api/genres", youtubeHandler.ListGenres)
+	mux.HandleFunc("GET /api/songs", youtubeHandler.ListSongs)
 	mux.HandleFunc("GET /api/recommendations", recommendationHandler.Get)
 	mux.HandleFunc("GET /api/youtube/search", youtubeHandler.Search)
 	mux.HandleFunc("GET /api/youtube/radio", youtubeHandler.RadioNext)
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
-	mux.HandleFunc("POST /api/songs/youtube", authSvc.RequireUser(youtubeHandler.ImportTrack))
-	mux.HandleFunc("GET /api/songs", songHandler.ListPublic)
-	mux.HandleFunc("GET /api/songs/{id}/stream", songHandler.Stream)
-	mux.HandleFunc("GET /api/songs/{id}/cover", songHandler.Cover)
 
 	// Playlists
 	mux.HandleFunc("GET /api/playlists", authSvc.RequireUser(playlistHandler.List))
@@ -120,10 +106,6 @@ func main() {
 
 	// Admin
 	mux.HandleFunc("GET /api/admin/overview", authSvc.RequireAdmin(adminHandler.Overview))
-	mux.HandleFunc("PATCH /api/admin/songs/{id}", authSvc.RequireAdmin(adminHandler.ModerateSong))
-	mux.HandleFunc("GET /api/admin/genres", authSvc.RequireAdmin(adminHandler.ListGenres))
-	mux.HandleFunc("POST /api/admin/genres", authSvc.RequireAdmin(adminHandler.CreateGenre))
-	mux.HandleFunc("DELETE /api/admin/genres/{id}", authSvc.RequireAdmin(adminHandler.DeleteGenre))
 	mux.HandleFunc("GET /api/admin/users", authSvc.RequireAdmin(adminHandler.ListUsers))
 	mux.HandleFunc("POST /api/admin/users", authSvc.RequireAdmin(adminHandler.CreateUser))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", authSvc.RequireAdmin(adminHandler.UpdateUser))

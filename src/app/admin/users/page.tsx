@@ -9,7 +9,7 @@ type AdminUser = {
   role: string;
   isActive: boolean;
   createdAt: string;
-  _count: { songs: number; playlists: number };
+  _count: { playlists: number; favorites: number };
 };
 
 export const dynamic = "force-dynamic";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import {
   ListMusic,
   Maximize,
@@ -18,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
+import { DynamicCover } from "@/components/dynamic-cover";
 import { formatDuration } from "@/lib/format";
 
 type LyricLine = {
@@ -33,7 +35,12 @@ type LyricsResponse = {
   plain: string;
 };
 
-export function FullScreenPlayer() {
+type FullScreenPlayerProps = {
+  miniBarRef: RefObject<HTMLDivElement | null>;
+  miniCoverRef: RefObject<HTMLDivElement | null>;
+};
+
+export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerProps) {
   const {
     current,
     queue,
@@ -63,9 +70,11 @@ export function FullScreenPlayer() {
   const [panel, setPanel] = useState<"lyrics" | "queue" | null>("lyrics");
   const [lyrics, setLyrics] = useState<LyricsResponse | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
-  const [coverFailedFor, setCoverFailedFor] = useState("");
   const [isBrowserFs, setIsBrowserFs] = useState(false);
 
+  const fsOverlayRef = useRef<HTMLDivElement | null>(null);
+  const fsCoverRef = useRef<HTMLDivElement | null>(null);
+  const prevOpenRef = useRef(false);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -88,6 +97,154 @@ export function FullScreenPlayer() {
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
+
+  useLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = fullScreenOpen;
+    if (wasOpen === fullScreenOpen) return;
+
+    const overlay = fsOverlayRef.current;
+    const fsCover = fsCoverRef.current;
+    const miniBar = miniBarRef.current;
+    const miniCover = miniCoverRef.current;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let rafId = 0;
+    let timerId = 0;
+
+    const clearInlineStyles = () => {
+      if (overlay) {
+        overlay.classList.remove("is-closing");
+        overlay.style.transition = "";
+        overlay.style.clipPath = "";
+        overlay.style.opacity = "";
+      }
+      if (fsCover) {
+        fsCover.style.transition = "";
+        fsCover.style.transform = "";
+        fsCover.style.transformOrigin = "";
+        fsCover.style.borderRadius = "";
+      }
+    };
+
+    if (fullScreenOpen) {
+      if (reducedMotion || !overlay || !fsCover || !miniBar || !miniCover) {
+        clearInlineStyles();
+        return;
+      }
+
+      const miniBarRect = miniBar.getBoundingClientRect();
+      const miniCoverRect = miniCover.getBoundingClientRect();
+      const fsCoverRect = fsCover.getBoundingClientRect();
+
+      if (miniBarRect.width <= 0 || fsCoverRect.width <= 0 || miniCoverRect.width <= 0) {
+        clearInlineStyles();
+        return;
+      }
+
+      const top = Math.max(0, miniBarRect.top);
+      const right = Math.max(0, window.innerWidth - miniBarRect.right);
+      const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
+      const left = Math.max(0, miniBarRect.left);
+      const pillRadius = Math.round(miniBarRect.height / 2);
+
+      const dx = miniCoverRect.left - fsCoverRect.left;
+      const dy = miniCoverRect.top - fsCoverRect.top;
+      const sx = miniCoverRect.width / fsCoverRect.width;
+      const sy = miniCoverRect.height / fsCoverRect.height;
+
+      overlay.classList.remove("is-closing");
+      overlay.style.transition = "none";
+      overlay.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round ${pillRadius}px)`;
+      overlay.style.opacity = "0.94";
+
+      fsCover.style.transition = "none";
+      fsCover.style.transformOrigin = "top left";
+      fsCover.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+      fsCover.style.borderRadius = "6px";
+
+      void overlay.offsetHeight;
+
+      rafId = requestAnimationFrame(() => {
+        overlay.style.transition =
+          "clip-path 540ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 240ms ease";
+        overlay.style.clipPath = "inset(0px 0px 0px 0px round 0px)";
+        overlay.style.opacity = "1";
+
+        fsCover.style.transition =
+          "transform 560ms cubic-bezier(0.24, 1.24, 0.36, 1), border-radius 520ms cubic-bezier(0.22, 1.12, 0.36, 1)";
+        fsCover.style.transform = "translate3d(0px, 0px, 0) scale(1, 1)";
+        fsCover.style.borderRadius = "12px";
+      });
+
+      timerId = window.setTimeout(clearInlineStyles, 580);
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.clearTimeout(timerId);
+        clearInlineStyles();
+      };
+    } else {
+      if (reducedMotion || !overlay || !fsCover || !miniBar || !miniCover) {
+        clearInlineStyles();
+        return;
+      }
+
+      const miniBarRect = miniBar.getBoundingClientRect();
+      const miniCoverRect = miniCover.getBoundingClientRect();
+      const fsCoverRect = fsCover.getBoundingClientRect();
+
+      if (miniBarRect.width <= 0 || fsCoverRect.width <= 0 || miniCoverRect.width <= 0) {
+        clearInlineStyles();
+        return;
+      }
+
+      const top = Math.max(0, miniBarRect.top);
+      const right = Math.max(0, window.innerWidth - miniBarRect.right);
+      const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
+      const left = Math.max(0, miniBarRect.left);
+      const pillRadius = Math.round(miniBarRect.height / 2);
+
+      const dx = miniCoverRect.left - fsCoverRect.left;
+      const dy = miniCoverRect.top - fsCoverRect.top;
+      const sx = miniCoverRect.width / fsCoverRect.width;
+      const sy = miniCoverRect.height / fsCoverRect.height;
+
+      overlay.classList.add("is-closing");
+      overlay.style.transition = "none";
+      overlay.style.clipPath = "inset(0px 0px 0px 0px round 0px)";
+      overlay.style.opacity = "1";
+
+      fsCover.style.transition = "none";
+      fsCover.style.transformOrigin = "top left";
+      fsCover.style.transform = "translate3d(0px, 0px, 0) scale(1, 1)";
+      fsCover.style.borderRadius = "12px";
+
+      void overlay.offsetHeight;
+
+      rafId = requestAnimationFrame(() => {
+        overlay.style.transition =
+          "clip-path 460ms cubic-bezier(0.32, 0.96, 0.28, 1.04), opacity 180ms ease 260ms";
+        overlay.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round ${pillRadius}px)`;
+        overlay.style.opacity = "0";
+
+        fsCover.style.transition =
+          "transform 460ms cubic-bezier(0.32, 0.96, 0.28, 1.06), border-radius 460ms cubic-bezier(0.32, 0.96, 0.28, 1.04)";
+        fsCover.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        fsCover.style.borderRadius = "6px";
+      });
+
+      timerId = window.setTimeout(clearInlineStyles, 480);
+
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.clearTimeout(timerId);
+        clearInlineStyles();
+      };
+    }
+  }, [fullScreenOpen, miniBarRef, miniCoverRef]);
 
   useEffect(() => {
     if (!fullScreenOpen || !currentSongId || !currentTitle) return;
@@ -161,9 +318,11 @@ export function FullScreenPlayer() {
 
   if (!current) return null;
 
-  const rawCoverSrc =
-    current.thumbnailUrl || (!current.id.startsWith("yt:") ? `/api/songs/${current.id}/cover` : "");
-  const coverSrc = coverFailedFor === current.id ? "" : rawCoverSrc;
+  const currentVideoId =
+    current.youtubeVideoId || (current.id.startsWith("yt:") ? current.id.slice(3) : "");
+  const coverSrc =
+    current.thumbnailUrl ||
+    (currentVideoId ? `https://i.ytimg.com/vi/${currentVideoId}/hqdefault.jpg` : "");
   const totalSec = duration || current.durationSeconds || 0;
   const remainingSec = Math.max(0, totalSec - currentTime);
 
@@ -181,6 +340,7 @@ export function FullScreenPlayer() {
 
   return (
     <div
+      ref={fsOverlayRef}
       className={`fs-overlay ${fullScreenOpen ? "is-open" : ""}`}
       role="dialog"
       aria-modal={fullScreenOpen}
@@ -194,7 +354,9 @@ export function FullScreenPlayer() {
           <img
             src={coverSrc}
             alt=""
-            className="h-full w-full scale-125 object-cover opacity-45 blur-[80px] saturate-200"
+            className={`fs-backdrop-img h-full w-full scale-125 object-cover opacity-45 blur-[80px] saturate-200 ${
+              isPlaying ? "is-playing" : ""
+            }`}
           />
         )}
         <div className="fs-backdrop-scrim" />
@@ -221,30 +383,14 @@ export function FullScreenPlayer() {
       <div className={`fs-grid ${panel ? "has-panel" : ""}`}>
         {/* Left column: Cover Artwork + Info + Scrubber + Transport */}
         <section className="fs-left" aria-label="Pemutar">
-          <div className={`fs-artwork-wrap ${isPlaying ? "is-playing" : "is-paused"}`}>
-            {coverSrc ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={coverSrc}
-                  alt=""
-                  className="fs-artwork-glow"
-                  aria-hidden="true"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={coverSrc}
-                  alt={current.title}
-                  className="fs-artwork-img"
-                  onError={() => setCoverFailedFor(current.id)}
-                />
-              </>
-            ) : (
-              <div className="fs-artwork-fallback">♫</div>
-            )}
-          </div>
+          <DynamicCover
+            ref={fsCoverRef}
+            track={current}
+            isPlaying={isPlaying}
+            mode="fullscreen"
+          />
 
-          <div className="mt-6 flex items-center justify-between gap-3">
+          <div className="fs-ui-fade mt-6 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="truncate text-[18px] font-bold leading-snug text-white">
                 {current.title}
@@ -259,7 +405,7 @@ export function FullScreenPlayer() {
             )}
           </div>
 
-          <div className="mt-4">
+          <div className="fs-ui-fade mt-4">
             <input
               aria-label="Posisi lagu"
               type="range"
@@ -275,7 +421,7 @@ export function FullScreenPlayer() {
             </div>
           </div>
 
-          <div className="mx-auto mt-3 flex w-[min(100%,320px)] items-center justify-between">
+          <div className="fs-ui-fade mx-auto mt-3 flex w-[min(100%,320px)] items-center justify-between">
             <button
               className={`fs-transport-btn ${shuffle ? "is-active" : ""}`}
               onClick={toggleShuffle}
@@ -380,8 +526,8 @@ export function FullScreenPlayer() {
                 Antrean Lagu ({queue.length})
               </h3>
               {radioAutoplay && (
-                <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#fa586a]/30 bg-[#fa586a]/10 px-3 py-2 text-xs text-white/85">
-                  <Radio size={14} className={`text-[#fa586a] ${radioLoading ? "animate-pulse" : ""}`} />
+                <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#d99352]/30 bg-[#d99352]/10 px-3 py-2 text-xs text-white/85">
+                  <Radio size={14} className={`text-[#d99352] ${radioLoading ? "animate-pulse" : ""}`} />
                   <span>
                     {radioLoading
                       ? "Mengambil lagu berikutnya dari YouTube Music..."
@@ -405,7 +551,7 @@ export function FullScreenPlayer() {
                           {active ? "▶" : idx + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className={`truncate text-sm font-semibold ${active ? "text-[#fa586a]" : "text-white"}`}>
+                          <div className={`truncate text-sm font-semibold ${active ? "text-[#d99352]" : "text-white"}`}>
                             {item.title}
                           </div>
                           <div className="truncate text-xs text-white/55">{item.artist}</div>
@@ -426,7 +572,7 @@ export function FullScreenPlayer() {
       </div>
 
       {/* Bottom controls bar (BitChord layout) */}
-      <div className="player-controls-bottom">
+      <div className="player-controls-bottom fs-ui-fade">
         <div className="player-controls-bottom-left">
           <button
             className={`fs-bottom-btn ${panel === "lyrics" ? "is-active" : ""}`}

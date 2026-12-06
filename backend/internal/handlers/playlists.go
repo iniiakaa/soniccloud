@@ -15,7 +15,7 @@ import (
 	"soniccloud/backend/internal/httpx"
 )
 
-// PlaylistHandler serves user playlist CRUD and song membership endpoints.
+// PlaylistHandler serves user playlist CRUD and Google/YouTube track membership endpoints.
 type PlaylistHandler struct {
 	db *pgxpool.Pool
 }
@@ -52,7 +52,7 @@ func (h *PlaylistHandler) List(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(
 		r.Context(),
 		`SELECT p.id::text, p.user_id::text, p.name, p.description, p.is_public,
-		        p.created_at, p.updated_at, COUNT(ps.song_id)::int
+		        p.created_at, p.updated_at, COUNT(ps.video_id)::int
 		 FROM playlists p
 		 LEFT JOIN playlist_songs ps ON ps.playlist_id = p.id
 		 WHERE p.user_id = $1::uuid
@@ -131,13 +131,13 @@ type playlistSongItemDTO struct {
 	Album           *string `json:"album"`
 	DurationSeconds int     `json:"durationSeconds"`
 	SourceType      string  `json:"sourceType"`
-	YouTubeVideoID  *string `json:"youtubeVideoId,omitempty"`
-	ThumbnailURL    *string `json:"thumbnailUrl,omitempty"`
+	YouTubeVideoID  string  `json:"youtubeVideoId"`
+	ThumbnailURL    string  `json:"thumbnailUrl"`
 	Genre           string  `json:"genre"`
 	Position        int     `json:"position"`
 }
 
-// Get returns a single owned playlist with its ordered published songs.
+// Get returns an owned or public playlist with its ordered YouTube Music tracks.
 func (h *PlaylistHandler) Get(w http.ResponseWriter, r *http.Request) {
 	user := auth.CurrentUser(r.Context())
 	id := r.PathValue("id")
@@ -164,12 +164,10 @@ func (h *PlaylistHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.db.Query(
 		r.Context(),
-		`SELECT s.id::text, s.title, s.artist, s.album, s.duration_seconds,
-		        s.source_type::text, s.youtube_video_id, s.thumbnail_url, g.name, ps.position
+		`SELECT ps.video_id, ps.title, ps.artist, ps.duration_seconds,
+		        COALESCE(ps.thumbnail_url, ''), ps.genre, ps.position
 		 FROM playlist_songs ps
-		 JOIN songs s ON s.id = ps.song_id
-		 JOIN genres g ON g.id = s.genre_id
-		 WHERE ps.playlist_id = $1::uuid AND s.status = 'PUBLISHED'
+		 WHERE ps.playlist_id = $1::uuid
 		 ORDER BY ps.position ASC`,
 		id,
 	)
@@ -182,12 +180,19 @@ func (h *PlaylistHandler) Get(w http.ResponseWriter, r *http.Request) {
 	songs := make([]playlistSongItemDTO, 0)
 	for rows.Next() {
 		var item playlistSongItemDTO
+		var videoID string
 		if err := rows.Scan(
-			&item.ID, &item.Title, &item.Artist, &item.Album, &item.DurationSeconds,
-			&item.SourceType, &item.YouTubeVideoID, &item.ThumbnailURL, &item.Genre, &item.Position,
+			&videoID, &item.Title, &item.Artist, &item.DurationSeconds,
+			&item.ThumbnailURL, &item.Genre, &item.Position,
 		); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "Gagal membaca lagu playlist.")
 			return
+		}
+		item.ID = "yt:" + videoID
+		item.SourceType = "YOUTUBE"
+		item.YouTubeVideoID = videoID
+		if item.ThumbnailURL == "" {
+			item.ThumbnailURL = "https://i.ytimg.com/vi/" + videoID + "/hqdefault.jpg"
 		}
 		songs = append(songs, item)
 	}
@@ -215,11 +220,10 @@ func (h *PlaylistHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Description = strings.TrimSpace(req.Description)
-	if utf8.RuneCountInString(req.Name) < 1 || utf8.RuneCountInString(req.Name) > 150 || utf8.RuneCountInString(req.Description) > 1000 {
+	if utf8.RuneCountInString(req.Name) < 1 || utf8.RuneCountInString(req.Name) > 150 {
 		httpx.Error(w, http.StatusBadRequest, "Data playlist tidak valid.")
 		return
 	}
-
 	var descPtr *string
 	if req.Description != "" {
 		descPtr = &req.Description
@@ -268,10 +272,16 @@ func (h *PlaylistHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 type playlistSongMutation struct {
-	SongID string `json:"songId"`
+	SongID          string `json:"songId"`
+	VideoID         string `json:"videoId"`
+	Title           string `json:"title"`
+	Artist          string `json:"artist"`
+	DurationSeconds int    `json:"durationSeconds"`
+	ThumbnailURL    string `json:"thumbnailUrl"`
+	Genre           string `json:"genre"`
 }
 
-// AddSong appends a published song to an owned playlist if not already present.
+// AddSong appends a Google/YouTube track to an owned playlist.
 func (h *PlaylistHandler) AddSong(w http.ResponseWriter, r *http.Request) {
 	user := auth.CurrentUser(r.Context())
 	playlistID := r.PathValue("id")
@@ -281,7 +291,12 @@ func (h *PlaylistHandler) AddSong(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req playlistSongMutation
-	if err := httpx.DecodeJSON(w, r, &req, 8*1024); err != nil || !httpx.IsUUID(req.SongID) {
+	if err := httpx.DecodeJSON(w, r, &req, 16*1024); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "Lagu tidak valid.")
+		return
+	}
+	videoID := resolveTrackVideoID(req.VideoID, req.SongID)
+	if videoID == "" {
 		httpx.Error(w, http.StatusBadRequest, "Lagu tidak valid.")
 		return
 	}
@@ -292,19 +307,15 @@ func (h *PlaylistHandler) AddSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var songExists bool
-	if err := h.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM songs WHERE id = $1::uuid AND status = 'PUBLISHED')`, req.SongID).Scan(&songExists); err != nil || !songExists {
-		httpx.Error(w, http.StatusNotFound, "Lagu tidak tersedia.")
-		return
-	}
+	title, artist, dur, thumb, genre := normaliseTrackMeta(videoID, req.Title, req.Artist, req.DurationSeconds, req.ThumbnailURL, req.Genre)
 
 	_, err := h.db.Exec(
 		r.Context(),
-		`INSERT INTO playlist_songs (playlist_id, song_id, position, added_at)
-		 SELECT $1::uuid, $2::uuid, COALESCE(MAX(position), 0) + 1, NOW()
+		`INSERT INTO playlist_songs (playlist_id, video_id, title, artist, duration_seconds, thumbnail_url, genre, position, added_at)
+		 SELECT $1::uuid, $2, $3, $4, $5, $6, $7, COALESCE(MAX(position), 0) + 1, NOW()
 		 FROM playlist_songs WHERE playlist_id = $1::uuid
-		 ON CONFLICT (playlist_id, song_id) DO NOTHING`,
-		playlistID, req.SongID,
+		 ON CONFLICT (playlist_id, video_id) DO NOTHING`,
+		playlistID, videoID, title, artist, dur, thumb, genre,
 	)
 	if err != nil {
 		log.Printf("PLAYLIST_ADD_SONG_ERROR: %v", err)
@@ -315,7 +326,7 @@ func (h *PlaylistHandler) AddSong(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]bool{"added": true})
 }
 
-// RemoveSong removes a song from an owned playlist.
+// RemoveSong removes a track from an owned playlist.
 func (h *PlaylistHandler) RemoveSong(w http.ResponseWriter, r *http.Request) {
 	user := auth.CurrentUser(r.Context())
 	playlistID := r.PathValue("id")
@@ -325,7 +336,12 @@ func (h *PlaylistHandler) RemoveSong(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req playlistSongMutation
-	if err := httpx.DecodeJSON(w, r, &req, 8*1024); err != nil || !httpx.IsUUID(req.SongID) {
+	if err := httpx.DecodeJSON(w, r, &req, 8*1024); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "Lagu tidak valid.")
+		return
+	}
+	videoID := resolveTrackVideoID(req.VideoID, req.SongID)
+	if videoID == "" {
 		httpx.Error(w, http.StatusBadRequest, "Lagu tidak valid.")
 		return
 	}
@@ -338,11 +354,48 @@ func (h *PlaylistHandler) RemoveSong(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.db.Exec(
 		r.Context(),
-		`DELETE FROM playlist_songs WHERE playlist_id = $1::uuid AND song_id = $2::uuid`,
-		playlistID, req.SongID,
+		`DELETE FROM playlist_songs WHERE playlist_id = $1::uuid AND video_id = $2`,
+		playlistID, videoID,
 	); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menghapus lagu dari playlist.")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"removed": true})
+}
+
+func resolveTrackVideoID(videoID, songID string) string {
+	for _, raw := range []string{videoID, strings.TrimPrefix(strings.TrimSpace(songID), "yt:")} {
+		if vid := ExtractYouTubeVideoID(raw); vid != "" {
+			return vid
+		}
+	}
+	return ""
+}
+
+func normaliseTrackMeta(videoID, title, artist string, dur int, thumb, genre string) (string, string, int, string, string) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "YouTube Track " + videoID
+	}
+	title = truncateRunes(title, 250)
+
+	artist = strings.TrimSpace(artist)
+	if artist == "" {
+		artist = "YouTube Music"
+	}
+	artist = truncateRunes(artist, 200)
+
+	if dur < 0 || dur > 86400 {
+		dur = 0
+	}
+	thumb = strings.TrimSpace(thumb)
+	if thumb == "" {
+		thumb = "https://i.ytimg.com/vi/" + videoID + "/hqdefault.jpg"
+	}
+	genre = strings.TrimSpace(genre)
+	if genre == "" {
+		genre = "YouTube Music"
+	}
+	genre = truncateRunes(genre, 100)
+	return title, artist, dur, thumb, genre
 }

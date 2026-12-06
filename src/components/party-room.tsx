@@ -138,7 +138,7 @@ export function PartyRoom({
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h1 className="page-title flex items-center gap-2">
-              <Radio size={24} className="text-[#fa586a]" />
+              <Radio size={24} className="text-[#c24423]" />
               Party {party.code}
             </h1>
             <p className="page-subtitle mb-0">
@@ -195,7 +195,7 @@ export function PartyRoom({
             </div>
 
             {isHost && (
-              <div className="border-t border-white/10 pt-4 space-y-3">
+              <div className="border-t border-black/10 pt-4 space-y-3">
                 <div className="text-xs font-bold text-muted flex items-center gap-1">
                   <Shield size={13} /> PENGATURAN HOST
                 </div>
@@ -220,7 +220,7 @@ export function PartyRoom({
                         maxMembers: Number(e.target.value),
                       })
                     }
-                    className="rounded-lg border border-white/10 bg-[#1c1c1e] px-2 py-1 text-xs"
+                    className="rounded-lg border border-black/10 bg-[#eae2d7] px-2 py-1 text-xs"
                   >
                     {[2, 3, 4, 5, 6, 8, 10].map((n) => (
                       <option key={n} value={n} disabled={n < party.members.length}>
@@ -257,7 +257,7 @@ export function PartyRoom({
                             {active ? "▶" : idx + 1}
                           </span>
                           <div className="min-w-0">
-                            <b className={`block truncate ${active ? "text-[#fa586a]" : ""}`}>
+                            <b className={`block truncate ${active ? "text-[#c24423]" : ""}`}>
                               {t.title}
                             </b>
                             <span className="text-xs text-muted">{t.artist}</span>
@@ -293,7 +293,7 @@ export function PartyRoom({
                 value={songQuery}
                 onChange={(e) => setSongQuery(e.target.value)}
                 placeholder="Cari lagu SonicCloud yang sudah dipublikasikan..."
-                className="w-full rounded-lg border border-white/10 bg-[#1c1c1e] px-4 py-2.5 text-sm outline-none mb-4"
+                className="w-full rounded-xl border border-black/10 bg-[#eae2d7] px-4 py-2.5 text-sm outline-none mb-4"
               />
               {catalog.length ? (
                 <div>
