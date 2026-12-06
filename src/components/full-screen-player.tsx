@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
+import Link from "next/link";
 import {
   ListMusic,
   Maximize,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 
 type LyricLine = {
   timeMs: number;
@@ -399,7 +400,21 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
               <h2 className="truncate text-[18px] font-bold leading-snug text-white">
                 {current.title}
               </h2>
-              <p className="truncate text-[14px] text-white/65">{current.artist}</p>
+              {(() => {
+                const href = getArtistHref(current.artist);
+                return href ? (
+                  <Link
+                    href={href}
+                    onClick={() => setFullScreenOpen(false)}
+                    className="block truncate text-[14px] text-white/70 hover:text-white hover:underline"
+                    title={`Lihat profil & rilisan ${current.artist}`}
+                  >
+                    {current.artist}
+                  </Link>
+                ) : (
+                  <p className="truncate text-[14px] text-white/65">{current.artist}</p>
+                );
+              })()}
             </div>
             {party && (
               <span className="status-pill">

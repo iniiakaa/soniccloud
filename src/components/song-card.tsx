@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Heart, ListEnd, ListPlus, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 
 export type CardSong = {
   id: string;
@@ -114,7 +115,20 @@ export function SongCard({ song }: { song: CardSong }) {
       <div className="song-card-info">
         <div className="min-w-0">
           <h3 className="truncate font-semibold">{song.title}</h3>
-          <p className="truncate text-sm text-muted">{song.artist}</p>
+          {(() => {
+            const href = getArtistHref(song.artist);
+            return href ? (
+              <Link
+                href={href}
+                className="block truncate text-sm text-muted hover:text-[var(--key-color)] hover:underline"
+                title={`Lihat profil & rilisan ${song.artist}`}
+              >
+                {song.artist}
+              </Link>
+            ) : (
+              <p className="truncate text-sm text-muted">{song.artist}</p>
+            );
+          })()}
         </div>
         <div className="song-meta">
           <span>

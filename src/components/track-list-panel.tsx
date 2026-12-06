@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { Play } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 
 export function TrackListPanel({
   tracks,
@@ -43,7 +44,16 @@ export function TrackListPanel({
               <div className="min-w-0">
                 <b className="block truncate">{track.title}</b>
                 <span className="text-xs text-muted block truncate">
-                  {track.artist}
+                  {(() => {
+                    const href = getArtistHref(track.artist);
+                    return href ? (
+                      <Link href={href} className="hover:text-[var(--key-color)] hover:underline">
+                        {track.artist}
+                      </Link>
+                    ) : (
+                      track.artist
+                    );
+                  })()}
                   {genreLabel ? ` · ${genreLabel}` : ""}
                 </span>
               </div>

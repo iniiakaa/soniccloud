@@ -631,6 +631,9 @@ func ExtractMusicResultsFromInnerTube(root any, limit int) []YouTubeTrackDTO {
 func parseMusicListItem(mr map[string]any) (YouTubeTrackDTO, bool) {
 	vid := findNestedVideoID(mr["overlay"])
 	if !ytVideoIDRegex.MatchString(vid) {
+		vid = findNestedVideoID(mr["playlistItemData"])
+	}
+	if !ytVideoIDRegex.MatchString(vid) {
 		vid = findNestedVideoID(mr["flexColumns"])
 	}
 	if !ytVideoIDRegex.MatchString(vid) {
@@ -661,6 +664,20 @@ func parseMusicListItem(mr map[string]any) (YouTubeTrackDTO, bool) {
 			}
 			if artist == "" {
 				artist = tok
+			}
+		}
+	}
+	if durSec == 0 {
+		if fcols, ok := mr["fixedColumns"].([]any); ok {
+			for _, fc := range fcols {
+				if fcMap, ok := fc.(map[string]any); ok {
+					if renderer, ok := fcMap["musicResponsiveListItemFixedColumnRenderer"].(map[string]any); ok {
+						if parsedDur := parseDurationClock(extractRunsText(renderer["text"])); parsedDur > 0 {
+							durSec = parsedDur
+							break
+						}
+					}
+				}
 			}
 		}
 	}

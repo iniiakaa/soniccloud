@@ -1,0 +1,1824 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Presentasi Arsitektur Cloud &amp; InnerTube — SonicCloud Social Music Web</title>
+  <style>
+    :root,
+    :root[data-theme="light"] {
+      --bg: #eee8df;
+      --surface: #f7f3ec;
+      --surface-alt: #e7e0d5;
+      --card: #fbf8f3;
+      --border: rgba(130, 116, 100, 0.24);
+      --text: #2e2924;
+      --muted: #6f665d;
+      --accent: #b5573c;
+      --accent-soft: rgba(181, 87, 60, 0.13);
+      --green: #1f7a68;
+      --green-soft: rgba(31, 122, 104, 0.13);
+      --blue: #2f659c;
+      --blue-soft: rgba(47, 101, 156, 0.13);
+      --amber: #a86414;
+      --amber-soft: rgba(168, 100, 20, 0.13);
+      --wire: #b9afa2;
+      --shadow: 0 6px 20px rgba(96, 84, 70, 0.1);
+      --shadow-sm: 0 2px 8px rgba(96, 84, 70, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #1c1a18;
+      --surface: #25221f;
+      --surface-alt: #181614;
+      --card: #2c2824;
+      --border: rgba(235, 226, 214, 0.11);
+      --text: #ece4da;
+      --muted: #a69c91;
+      --accent: #d97a5b;
+      --accent-soft: rgba(217, 122, 91, 0.16);
+      --green: #5ccbb2;
+      --green-soft: rgba(92, 203, 178, 0.14);
+      --blue: #7ab3ef;
+      --blue-soft: rgba(122, 179, 239, 0.14);
+      --amber: #e2a44c;
+      --amber-soft: rgba(226, 164, 76, 0.14);
+      --wire: #585149;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.34);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "DM Sans", sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.laser-on, body.laser-on * { cursor: none !important; }
+    #laser-dot {
+      position: fixed;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: radial-gradient(circle, #ff3b30 0%, rgba(255, 59, 48, 0.72) 44%, rgba(255, 59, 48, 0) 72%);
+      box-shadow: 0 0 18px 4px rgba(255, 59, 48, 0.65);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 9999;
+      display: none;
+    }
+    body.laser-on #laser-dot { display: block; }
+
+    .deck-shell {
+      display: grid;
+      grid-template-rows: 58px 1fr 54px;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .deck-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 15.5px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fffaf5;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+    }
+    .brand-accent { color: var(--accent); }
+
+    .slide-pills {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .slide-pills::-webkit-scrollbar { display: none; }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11.8px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--accent); }
+    .pill-btn.active {
+      background: var(--accent);
+      color: #fffaf5;
+      border-color: var(--accent);
+    }
+
+    .tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .tool-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 11.8px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .tool-btn:hover { border-color: var(--accent); }
+    .tool-btn.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    .deck-stage {
+      position: relative;
+      overflow: hidden;
+      padding: 16px 24px;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 16px 24px;
+      display: none;
+      flex-direction: column;
+      gap: 13px;
+      overflow-y: auto;
+      animation: slideIn 300ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+    }
+    .slide.active { display: flex; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.992); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .eyebrow {
+      font-size: 10.8px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .slide-title {
+      font-size: clamp(20px, 2.2vw, 30px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.16;
+    }
+
+    .slide-sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3.5px 9.5px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.blue { background: var(--blue-soft); color: var(--blue); }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); }
+
+    .diagram-workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 15px;
+      align-items: stretch;
+    }
+
+    .svg-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .svg-box svg { width: 100%; height: 100%; min-height: 360px; display: block; }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 6px 10px 2px;
+      font-size: 11.5px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      margin-top: 4px;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .legend-line { width: 20px; height: 3px; border-radius: 999px; display: inline-block; }
+
+    .inspector {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+    }
+
+    .inspector h3 { font-size: 16.5px; font-weight: 800; letter-spacing: -0.015em; }
+    .inspector p { font-size: 12.8px; line-height: 1.55; color: var(--muted); }
+
+    .inspector-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 10px 12px;
+      font-size: 12.2px;
+      line-height: 1.5;
+    }
+    .inspector-box strong { color: var(--text); display: block; margin-bottom: 3px; }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.2px;
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      display: inline-block;
+      word-break: break-all;
+    }
+
+    /* SVG Interactive Node & Edge */
+    .arch-node { cursor: pointer; transition: opacity 0.2s ease; }
+    .arch-node rect, .arch-node ellipse, .arch-node polygon {
+      fill: var(--surface);
+      stroke: var(--border);
+      stroke-width: 1.8;
+      transition: fill 0.22s ease, stroke 0.22s ease, stroke-width 0.22s ease;
+    }
+    .arch-node:hover rect, .arch-node:hover ellipse, .arch-node:hover polygon {
+      stroke: var(--accent);
+      stroke-width: 2.5;
+    }
+    .arch-node.is-selected rect, .arch-node.is-selected ellipse, .arch-node.is-selected polygon,
+    .arch-node.is-source rect, .arch-node.is-source ellipse, .arch-node.is-source polygon {
+      fill: var(--accent-soft);
+      stroke: var(--accent);
+      stroke-width: 2.8;
+    }
+    .arch-node.is-target rect, .arch-node.is-target ellipse {
+      fill: var(--green-soft);
+      stroke: var(--green);
+      stroke-width: 2.8;
+    }
+    .arch-node.is-dim { opacity: 0.3; }
+    .arch-node text { fill: var(--text); font-family: inherit; pointer-events: none; }
+    .arch-node .sub { fill: var(--muted); font-size: 10px; font-weight: 500; }
+
+    .wire {
+      fill: none;
+      stroke: var(--wire);
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      transition: stroke 0.22s ease, stroke-width 0.22s ease, opacity 0.22s ease;
+    }
+    .wire.plane-media { stroke-dasharray: 5 5; }
+    .wire.is-dim { opacity: 0.2; }
+    .wire.is-active {
+      stroke: var(--accent);
+      stroke-width: 3.4;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.8s linear infinite;
+    }
+    .wire.is-active-green {
+      stroke: var(--green);
+      stroke-width: 3.4;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.8s linear infinite;
+    }
+    .wire.is-active-blue {
+      stroke: var(--blue);
+      stroke-width: 3.4;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.8s linear infinite;
+    }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+
+    .packet-dot {
+      fill: var(--accent);
+      stroke: #fffaf5;
+      stroke-width: 2;
+      display: none;
+    }
+    .packet-dot.is-visible { display: block; }
+
+    .scenario-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .scenario-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .step-dots { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .step-chip {
+      width: 27px;
+      height: 27px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: all 0.16s ease;
+    }
+    .step-chip.active { background: var(--accent); color: #fffaf5; border-color: var(--accent); transform: scale(1.08); }
+    .step-chip.done { background: var(--green-soft); color: var(--green); border-color: var(--green); }
+
+    .deck-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .nav-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6.5px 13px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .nav-btn.primary { background: var(--accent); color: #fffaf5; border-color: var(--accent); }
+    .nav-btn.primary:hover:not(:disabled) { filter: brightness(1.06); color: #fffaf5; }
+    .nav-btn.green { background: var(--green); color: #fffaf5; border-color: var(--green); }
+    .nav-btn.blue { background: var(--blue); color: #fffaf5; border-color: var(--blue); }
+    .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .clean-table { width: 100%; border-collapse: collapse; font-size: 12.2px; }
+    .clean-table th, .clean-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .clean-table th { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+    .feature-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .feature-list li { font-size: 12.6px; line-height: 1.45; color: var(--muted); padding-left: 15px; position: relative; }
+    .feature-list li::before { content: "•"; color: var(--accent); font-weight: 900; position: absolute; left: 0; }
+    .feature-list strong { color: var(--text); }
+
+    @media (max-width: 1020px) {
+      .diagram-workspace { grid-template-columns: 1fr; }
+      .grid-4, .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="laser-dot" aria-hidden="true"></div>
+
+  <div class="deck-shell">
+    <!-- Topbar -->
+    <header class="deck-topbar">
+      <div class="brand">
+        <span class="brand-icon">♫</span>
+        <span>Sonic<span class="brand-accent">Cloud</span></span>
+      </div>
+
+      <nav class="slide-pills" aria-label="Navigasi Slide">
+        <button class="pill-btn active" data-slide="0">1. Overview</button>
+        <button class="pill-btn" data-slide="1">2. Topologi Cloud Nyata</button>
+        <button class="pill-btn" data-slide="2">3. Topologi InnerTube</button>
+        <button class="pill-btn" data-slide="3">4. Simulator Alur (5 Skenario)</button>
+        <button class="pill-btn" data-slide="4">5. Database ERD &amp; Keamanan</button>
+        <button class="pill-btn" data-slide="5">6. Railway, API &amp; UI</button>
+      </nav>
+
+      <div class="tools">
+        <button id="laserBtn" class="tool-btn" title="Laser Pointer (L)">🔴 Laser</button>
+        <button id="themeBtn" class="tool-btn" title="Tema Terang/Gelap (T)">🌗 Tema</button>
+        <button id="fsBtn" class="tool-btn" title="Layar Penuh (F)">⛶ Full</button>
+      </div>
+    </header>
+
+    <!-- Stage -->
+    <main class="deck-stage">
+      <!-- ==================== SLIDE 1: OVERVIEW ==================== -->
+      <section class="slide active" id="slide-0">
+        <div>
+          <span class="eyebrow">CLOUD COMPUTING · HYBRID CLOUD + INNERTUBE ARCHITECTURE</span>
+          <h1 class="slide-title">SonicCloud — Social Music Web &amp; Listen Together</h1>
+          <p class="slide-sub">Streaming musik real-time berbasis Next.js 16, Go 1.27, PostgreSQL, Google OAuth 2.0, dan YouTube Music InnerTube API dengan pemisahan Control Plane, Sync Plane, dan Direct Media Plane.</p>
+        </div>
+
+        <div class="grid-4">
+          <div class="card">
+            <span class="badge">COMPUTE NODE 1 · FRONTEND</span>
+            <h3 style="margin:9px 0 6px;font-size:15.5px;">Next.js 16 + React 19</h3>
+            <ul class="feature-list">
+              <li><strong>App Router + SSR</strong> (<span class="mono">fetchGoApi</span> teruskan cookie).</li>
+              <li><strong>Next.js Rewrites</strong> proksi <span class="mono">/api/*</span> agar tetap <em>same-origin</em>.</li>
+              <li><strong>Hidden YT IFrame</strong> di <span class="mono">PlayerProvider</span> (audio tak putus).</li>
+              <li><strong>FLIP Morphing</strong> + Tema Radial View Transition.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <span class="badge green">COMPUTE NODE 2 · BACKEND</span>
+            <h3 style="margin:9px 0 6px;font-size:15.5px;">Go 1.27 + WebSocket Hub</h3>
+            <ul class="feature-list">
+              <li><strong>net/http ServeMux</strong> + <strong>pgx/v5</strong> connection pool.</li>
+              <li><strong>YouTubeHandler InnerTube</strong> + cache RAM (10m &amp; 15m).</li>
+              <li><strong>PartyStore WebSocket</strong> (<span class="mono">soniccloud.v1</span>) + Anchor Clock.</li>
+              <li><strong>3 Token Bucket</strong> terisolasi (Frame, Control, Chat).</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <span class="badge blue">STORAGE NODE · DATABASE</span>
+            <h3 style="margin:9px 0 6px;font-size:15.5px;">PostgreSQL + Prisma 7</h3>
+            <ul class="feature-list">
+              <li><strong>5 Tabel Inti</strong>: users, playlists, playlist_songs, favorites, listening_history.</li>
+              <li><strong>Argon2id</strong> + <strong>JWT HttpOnly</strong> + <strong>AES-256-GCM</strong> token.</li>
+              <li>Foto kustom terpisah (<span class="mono">/api/avatars/{id}</span> immutable).</li>
+              <li><strong>Tanpa storage MP3 lokal</strong> (hemat disk &amp; bandwidth).</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <span class="badge amber">EXTERNAL CLOUD &amp; MEDIA</span>
+            <h3 style="margin:9px 0 6px;font-size:15.5px;">InnerTube · Google · LRCLIB</h3>
+            <ul class="feature-list">
+              <li><strong>InnerTube API</strong> (<span class="mono">browse, search, next, oembed</span>).</li>
+              <li><strong>Google OAuth + YT Data API v3</strong> (playlist &amp; liked).</li>
+              <li><strong>YouTube Media CDN</strong>: browser stream Opus langsung!</li>
+              <li><strong>LRCLIB API</strong>: lirik sinkron timestamp LRC.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:14.5px;">Arsitektur 3 Jalur (Split-Plane) &amp; Aktor Pengguna</strong>
+            <span class="badge green">Gunakan Slide 2, 3 &amp; 4 untuk menunjuk alur secara interaktif →</span>
+          </div>
+          <div class="grid-3">
+            <div class="inspector-box">
+              <strong>1. Control &amp; API Plane (HTTPS)</strong>
+              Browser → Railway Proxy / Next.js → Go API → PostgreSQL &amp; Google OAuth/YT API. Untuk login, profil, playlist, favorit, riwayat, dan admin.
+            </div>
+            <div class="inspector-box">
+              <strong>2. Real-Time Sync Plane (WSS)</strong>
+              Host &amp; Anggota Party ↔ Go PartyHub (<span class="mono">/ws/parties/{code}</span>). Sinkron playhead berbasis Anchor Clock (+350ms), Vote antrean naik, &amp; Obrolan.
+            </div>
+            <div class="inspector-box">
+              <strong>3. Catalog &amp; Direct Media Plane (InnerTube + CDN)</strong>
+              Go mengambil metadata (~1 KB JSON) dari <strong>InnerTube</strong>; Browser memutar audio Opus &amp; cover <strong>langsung dari YouTube Media CDN</strong> (Zero Server Audio Proxy!).
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 2: REAL SONICCLOUD HYBRID CLOUD TOPOLOGY ==================== -->
+      <section class="slide" id="slide-1">
+        <div class="scenario-bar">
+          <div>
+            <span class="eyebrow">TOPOLOGI CLOUD NYATA SONICCLOUD (SPLIT-PLANE)</span>
+            <h1 class="slide-title">Bagaimana Klien, Railway Cloud, InnerTube &amp; YouTube CDN Terhubung</h1>
+            <p class="slide-sub">Klik kotak mana saja untuk menunjuk perannya, atau tekan tombol animasi untuk melihat 3 jalur trafik nyata.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button id="animControlBtn" class="nav-btn primary">▶ Control/API</button>
+            <button id="animInnerTubeBtn" class="nav-btn green">▶ InnerTube + CDN</button>
+            <button id="animWsBtn" class="nav-btn blue">▶ WebSocket Party</button>
+            <button id="resetCloudBtn" class="nav-btn">Reset</button>
+          </div>
+        </div>
+
+        <div class="diagram-workspace">
+          <div class="svg-box">
+            <svg id="cloudSvg" viewBox="0 0 980 465" role="img" aria-label="Topologi Hybrid Cloud SonicCloud">
+              <defs>
+                <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--wire)" />
+                </marker>
+                <marker id="arrAct" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                </marker>
+                <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+                </marker>
+                <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--blue)" />
+                </marker>
+              </defs>
+
+              <!-- Zone boxes -->
+              <rect x="12" y="16" width="218" height="432" rx="16" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="121" y="36" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">1. LAYER KLIEN (USER BROWSER)</text>
+
+              <rect x="250" y="16" width="430" height="432" rx="16" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="465" y="36" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--accent)">2. RAILWAY CLOUD (CONTROL &amp; SYNC PLANE)</text>
+
+              <rect x="700" y="16" width="268" height="432" rx="16" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="834" y="36" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--green)">3. EXTERNAL CLOUD &amp; MEDIA CDN</text>
+
+              <!-- Wires -->
+              <!-- Client -> Edge Proxy (HTTPS) -->
+              <path id="tw-c1-rtr" class="wire" d="M 212 100 L 270 144" marker-end="url(#arr)" />
+              <path id="tw-c2-rtr" class="wire" d="M 212 200 L 270 166" marker-end="url(#arr)" />
+              <!-- Client <-> Go WS Hub (WSS Direct) -->
+              <path id="tw-c1-ws" class="wire" d="M 212 126 C 300 265, 390 278, 492 278" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <path id="tw-c2-ws" class="wire" d="M 212 224 C 310 288, 400 296, 492 296" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <!-- Client <-> YouTube CDN (Direct Media Plane) -->
+              <path id="tw-c-cdn" class="wire plane-media" d="M 212 374 C 410 434, 580 434, 718 394" marker-start="url(#arr)" marker-end="url(#arr)" />
+
+              <!-- Internal Railway -->
+              <path id="tw-adm-rtr" class="wire" d="M 358 106 L 358 128" marker-end="url(#arr)" />
+              <path id="tw-rtr-n1" class="wire" d="M 434 156 L 492 108" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <path id="tw-n1-n2" class="wire" d="M 578 144 L 578 184" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <path id="tw-n2-db" class="wire" d="M 578 320 L 578 354" marker-start="url(#arr)" marker-end="url(#arr)" />
+
+              <!-- Go -> External Cloud -->
+              <path id="tw-n2-it" class="wire" d="M 664 218 L 718 108" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <path id="tw-n2-google" class="wire" d="M 664 244 L 718 206" marker-start="url(#arr)" marker-end="url(#arr)" />
+              <path id="tw-n2-lrc" class="wire" d="M 664 274 L 718 296" marker-start="url(#arr)" marker-end="url(#arr)" />
+
+              <!-- Client Nodes -->
+              <g class="arch-node" data-cloud="c1">
+                <rect x="28" y="64" width="184" height="78" rx="13" />
+                <text x="120" y="92" text-anchor="middle" font-size="12.5" font-weight="800">Klien 1 (Host Party)</text>
+                <text x="120" y="110" text-anchor="middle" class="sub">React UI · PlayerProvider</text>
+                <text x="120" y="126" text-anchor="middle" class="sub">ClockTracker + Topbar Space</text>
+              </g>
+              <g class="arch-node" data-cloud="c2">
+                <rect x="28" y="166" width="184" height="76" rx="13" />
+                <text x="120" y="194" text-anchor="middle" font-size="12.5" font-weight="800">Klien 2 (Anggota / Solo)</text>
+                <text x="120" y="212" text-anchor="middle" class="sub">Sinkron Anchor · Vote · Chat</text>
+                <text x="120" y="228" text-anchor="middle" class="sub">Browser Desktop / Mobile</text>
+              </g>
+              <g class="arch-node" data-cloud="iframe">
+                <rect x="28" y="330" width="184" height="84" rx="13" />
+                <text x="120" y="358" text-anchor="middle" font-size="12.5" font-weight="800">Hidden YT IFrame Engine</text>
+                <text x="120" y="376" text-anchor="middle" class="sub">Berjalan di Browser Klien</text>
+                <text x="120" y="392" text-anchor="middle" class="sub">Stream Opus langsung ke CDN</text>
+              </g>
+
+              <!-- Railway Nodes -->
+              <g class="arch-node" data-cloud="admin">
+                <rect x="270" y="54" width="176" height="52" rx="12" />
+                <text x="358" y="77" text-anchor="middle" font-size="12" font-weight="800">Awan Admin</text>
+                <text x="358" y="94" text-anchor="middle" class="sub">Railway Console &amp; /admin</text>
+              </g>
+              <g class="arch-node" data-cloud="router">
+                <rect x="270" y="128" width="164" height="68" rx="13" />
+                <text x="352" y="156" text-anchor="middle" font-size="12.5" font-weight="800">Switch / Edge Proxy</text>
+                <text x="352" y="174" text-anchor="middle" class="sub">TLS HTTPS + Routing</text>
+              </g>
+              <g class="arch-node" data-cloud="node1">
+                <rect x="492" y="62" width="172" height="82" rx="13" />
+                <text x="578" y="90" text-anchor="middle" font-size="12.5" font-weight="800">Compute Node 1</text>
+                <text x="578" y="108" text-anchor="middle" class="sub">Next.js 16 SSR (:3000)</text>
+                <text x="578" y="124" text-anchor="middle" class="sub">Rewrite /api/* → Go</text>
+              </g>
+              <g class="arch-node" data-cloud="node2">
+                <rect x="492" y="184" width="172" height="136" rx="13" />
+                <text x="578" y="212" text-anchor="middle" font-size="12.5" font-weight="800">Compute Node 2</text>
+                <text x="578" y="230" text-anchor="middle" class="sub">Go 1.27 API &amp; WS (:8000)</text>
+                <text x="578" y="248" text-anchor="middle" class="sub">YouTubeHandler InnerTube</text>
+                <text x="578" y="266" text-anchor="middle" class="sub">PartyStore &amp; Anchor Clock</text>
+                <text x="578" y="284" text-anchor="middle" class="sub">JWT · Argon2id · AES-GCM</text>
+                <text x="578" y="302" text-anchor="middle" class="sub">Avatar Immutable Endpoint</text>
+              </g>
+              <g class="arch-node" data-cloud="db">
+                <rect x="492" y="354" width="172" height="78" rx="13" />
+                <text x="578" y="382" text-anchor="middle" font-size="12.5" font-weight="800">Storage Node (DB)</text>
+                <text x="578" y="400" text-anchor="middle" class="sub">Managed PostgreSQL</text>
+                <text x="578" y="416" text-anchor="middle" class="sub">5 Tabel + custom_avatar</text>
+              </g>
+
+              <!-- External Cloud Nodes -->
+              <g class="arch-node" data-cloud="innertube">
+                <rect x="718" y="60" width="234" height="90" rx="13" />
+                <text x="835" y="88" text-anchor="middle" font-size="12.5" font-weight="800">YouTube Music InnerTube</text>
+                <text x="835" y="106" text-anchor="middle" class="sub">music.youtube.com/youtubei/v1/*</text>
+                <text x="835" y="122" text-anchor="middle" class="sub">browse · search · next · oembed</text>
+                <text x="835" y="138" text-anchor="middle" class="sub">Metadata Katalog Live (Tanpa MP3 DB)</text>
+              </g>
+              <g class="arch-node" data-cloud="google">
+                <rect x="718" y="166" width="234" height="76" rx="13" />
+                <text x="835" y="194" text-anchor="middle" font-size="12.5" font-weight="800">Google OAuth &amp; YT Data v3</text>
+                <text x="835" y="212" text-anchor="middle" class="sub">Login Akun Google (youtube.readonly)</text>
+                <text x="835" y="228" text-anchor="middle" class="sub">Playlist Pribadi &amp; Video Disukai</text>
+              </g>
+              <g class="arch-node" data-cloud="lrclib">
+                <rect x="718" y="258" width="234" height="68" rx="13" />
+                <text x="835" y="286" text-anchor="middle" font-size="12.5" font-weight="800">LRCLIB Lyrics Cloud</text>
+                <text x="835" y="304" text-anchor="middle" class="sub">Lirik Sinkron Timestamp LRC</text>
+              </g>
+              <g class="arch-node" data-cloud="ytcdn">
+                <rect x="718" y="344" width="234" height="84" rx="13" />
+                <text x="835" y="372" text-anchor="middle" font-size="12.5" font-weight="800">YouTube Media CDN</text>
+                <text x="835" y="390" text-anchor="middle" class="sub">Stream Audio Opus (googlevideo.com)</text>
+                <text x="835" y="406" text-anchor="middle" class="sub">&amp; Cover Art (i.ytimg.com) Langsung!</text>
+              </g>
+
+              <circle id="cloudPacket" class="packet-dot" r="8" cx="0" cy="0" />
+            </svg>
+            <div class="legend-bar">
+              <span class="legend-item"><span class="legend-line" style="background:var(--accent)"></span> Control &amp; API Plane (HTTPS)</span>
+              <span class="legend-item"><span class="legend-line" style="background:var(--blue)"></span> Real-Time Party Sync (WSS)</span>
+              <span class="legend-item"><span class="legend-line" style="background:var(--green)"></span> InnerTube Metadata &amp; Direct Media CDN (Zero Audio Proxy)</span>
+            </div>
+          </div>
+
+          <aside class="inspector" id="cloudInspector">
+            <span class="badge">TOPOLOGI NYATA SONICCLOUD</span>
+            <h3>Mengapa Split-Plane + InnerTube?</h3>
+            <p>
+              Server Railway kita <strong>tidak pernah menyimpan atau mem-proxy file audio MP3/Opus</strong>. Go Backend hanya menanyakan metadata ringan (~1 KB JSON) ke <strong>InnerTube</strong>, lalu browser mengambil audio langsung dari <strong>YouTube Media CDN</strong>.
+            </p>
+            <div class="inspector-box">
+              <strong>3 Jalur Independen</strong>
+              1. <strong>Control Plane (HTTPS)</strong> lewat Edge Proxy &amp; Next.js.<br/>
+              2. <strong>Sync Plane (WSS)</strong> langsung ke Go PartyHub.<br/>
+              3. <strong>Media Plane</strong> langsung Browser ↔ YouTube CDN.
+            </div>
+            <div class="inspector-box">
+              <strong>Cara Pakai Saat Presentasi</strong>
+              Klik kotak mana saja atau klik salah satu tombol <strong>▶</strong> di kanan atas untuk melihat animasi jalur paket secara langsung!
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 3: DEDICATED INNERTUBE TOPOLOGY ==================== -->
+      <section class="slide" id="slide-2">
+        <div class="scenario-bar">
+          <div>
+            <span class="eyebrow">TOPOLOGI KHUSUS INNERTUBE ENGINE (backend/internal/handlers/youtube.go)</span>
+            <h1 class="slide-title">Cara Kerja InnerTube: Katalog, Genre, Search, Radio &amp; Direct Stream</h1>
+            <p class="slide-sub">Pilih salah satu mode InnerTube di kanan untuk menyorot endpoint asli, cache TTL, dan alur datanya.</p>
+          </div>
+          <div class="scenario-tabs" id="itModeTabs">
+            <button class="pill-btn active" data-it="charts">1. Charts (Trending)</button>
+            <button class="pill-btn" data-it="genres">2. Genre &amp; Moods</button>
+            <button class="pill-btn" data-it="search">3. Search Music / All</button>
+            <button class="pill-btn" data-it="radio">4. Radio Autoplay</button>
+            <button class="pill-btn" data-it="oembed">5. Paste URL (oEmbed)</button>
+          </div>
+        </div>
+
+        <div class="diagram-workspace">
+          <div class="svg-box">
+            <svg id="itSvg" viewBox="0 0 980 440" role="img" aria-label="Topologi Integrasi InnerTube SonicCloud">
+              <defs>
+                <marker id="itArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--wire)" />
+                </marker>
+                <marker id="itArrAct" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+                </marker>
+              </defs>
+
+              <!-- Background Columns -->
+              <rect x="12" y="14" width="182" height="412" rx="15" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="103" y="34" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">1. PERMINTAAN SONICCLOUD</text>
+
+              <rect x="212" y="14" width="240" height="412" rx="15" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="332" y="34" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--accent)">2. GO YOUTUBEHANDLER</text>
+
+              <rect x="470" y="14" width="268" height="412" rx="15" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="604" y="34" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--green)">3. GOOGLE INNERTUBE API</text>
+
+              <rect x="756" y="14" width="212" height="412" rx="15" fill="var(--surface-alt)" opacity="0.52" />
+              <text x="862" y="34" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--blue)">4. PLAYBACK BROWSER</text>
+
+              <!-- Wires -->
+              <path id="iw-req-cache" class="wire" d="M 180 106 L 230 106" marker-end="url(#itArr)" />
+              <path id="iw-req-client" class="wire" d="M 180 250 L 230 226" marker-end="url(#itArr)" />
+              <path id="iw-cache-client" class="wire" d="M 332 146 L 332 184" marker-end="url(#itArr)" />
+              <path id="iw-client-browse" class="wire" d="M 436 204 L 488 94" marker-end="url(#itArr)" />
+              <path id="iw-client-search" class="wire" d="M 436 218 L 488 184" marker-end="url(#itArr)" />
+              <path id="iw-client-next" class="wire" d="M 436 232 L 488 274" marker-end="url(#itArr)" />
+              <path id="iw-client-oembed" class="wire" d="M 436 246 L 488 364" marker-end="url(#itArr)" />
+
+              <path id="iw-it-parser" class="wire" d="M 488 310 C 446 336, 446 346, 436 348" marker-end="url(#itArr)" />
+              <path id="iw-parser-json" class="wire" d="M 436 362 C 570 422, 690 422, 772 132" marker-end="url(#itArr)" />
+              <path id="iw-json-iframe" class="wire" d="M 862 154 L 862 204" marker-end="url(#itArr)" />
+              <path id="iw-iframe-cdn" class="wire plane-media" d="M 862 290 L 862 332" marker-start="url(#itArr)" marker-end="url(#itArr)" />
+
+              <!-- Col 1: Triggers -->
+              <g class="arch-node" data-itnode="trig_cache">
+                <rect x="26" y="64" width="154" height="84" rx="12" />
+                <text x="103" y="92" text-anchor="middle" font-size="12" font-weight="800">/api/songs &amp; /genres</text>
+                <text x="103" y="110" text-anchor="middle" class="sub">Beranda Trending &amp;</text>
+                <text x="103" y="126" text-anchor="middle" class="sub">Kategori Suasana</text>
+              </g>
+              <g class="arch-node" data-itnode="trig_live">
+                <rect x="26" y="186" width="154" height="128" rx="12" />
+                <text x="103" y="216" text-anchor="middle" font-size="12" font-weight="800">/api/youtube/*</text>
+                <text x="103" y="236" text-anchor="middle" class="sub">• /search?q=...&amp;mode=...</text>
+                <text x="103" y="254" text-anchor="middle" class="sub">• /radio?videoId=...</text>
+                <text x="103" y="272" text-anchor="middle" class="sub">• Paste URL youtube.com</text>
+                <text x="103" y="290" text-anchor="middle" class="sub">Live Query (No Cache)</text>
+              </g>
+
+              <!-- Col 2: Go YouTubeHandler -->
+              <g class="arch-node" data-itnode="cache">
+                <rect x="230" y="64" width="206" height="82" rx="12" />
+                <text x="333" y="90" text-anchor="middle" font-size="12" font-weight="800">In-Memory RWMutex Cache</text>
+                <text x="333" y="108" text-anchor="middle" class="sub">chartsCache: TTL 10 menit</text>
+                <text x="333" y="125" text-anchor="middle" class="sub">genresCache: TTL 15 menit</text>
+              </g>
+              <g class="arch-node" data-itnode="client">
+                <rect x="230" y="184" width="206" height="86" rx="12" />
+                <text x="333" y="210" text-anchor="middle" font-size="12" font-weight="800">InnerTube HTTP Client</text>
+                <text x="333" y="228" text-anchor="middle" class="sub">POST JSON Context Payload</text>
+                <text x="333" y="246" text-anchor="middle" class="sub">clientName: WEB_REMIX / WEB</text>
+              </g>
+              <g class="arch-node" data-itnode="parser">
+                <rect x="230" y="308" width="206" height="92" rx="12" />
+                <text x="333" y="334" text-anchor="middle" font-size="12" font-weight="800">Recursive JSON Extractor</text>
+                <text x="333" y="352" text-anchor="middle" class="sub">ExtractMusic / Search / Radio</text>
+                <text x="333" y="369" text-anchor="middle" class="sub">Ekstrak videoId, durasi, artis,</text>
+                <text x="333" y="385" text-anchor="middle" class="sub">thumbnail → GoogleSongDTO</text>
+              </g>
+
+              <!-- Col 3: Google InnerTube Endpoints -->
+              <g class="arch-node" data-itnode="ep_browse">
+                <rect x="488" y="56" width="236" height="76" rx="12" />
+                <text x="606" y="81" text-anchor="middle" font-size="11.5" font-weight="800">POST /youtubei/v1/browse</text>
+                <text x="606" y="99" text-anchor="middle" class="sub">music.youtube.com (WEB_REMIX)</text>
+                <text x="606" y="116" text-anchor="middle" class="sub">FEmusic_charts · FEmusic_moods</text>
+              </g>
+              <g class="arch-node" data-itnode="ep_search">
+                <rect x="488" y="146" width="236" height="76" rx="12" />
+                <text x="606" y="171" text-anchor="middle" font-size="11.5" font-weight="800">POST /youtubei/v1/search</text>
+                <text x="606" y="189" text-anchor="middle" class="sub">WEB_REMIX (mode=music)</text>
+                <text x="606" y="206" text-anchor="middle" class="sub">www.youtube.com WEB (mode=all)</text>
+              </g>
+              <g class="arch-node" data-itnode="ep_next">
+                <rect x="488" y="236" width="236" height="76" rx="12" />
+                <text x="606" y="261" text-anchor="middle" font-size="11.5" font-weight="800">POST /youtubei/v1/next</text>
+                <text x="606" y="279" text-anchor="middle" class="sub">playlistId: "RDAMVM" + videoId</text>
+                <text x="606" y="296" text-anchor="middle" class="sub">isAudioOnly: true (Radio Autoplay)</text>
+              </g>
+              <g class="arch-node" data-itnode="ep_oembed">
+                <rect x="488" y="326" width="236" height="74" rx="12" />
+                <text x="606" y="352" text-anchor="middle" font-size="11.5" font-weight="800">GET www.youtube.com/oembed</text>
+                <text x="606" y="370" text-anchor="middle" class="sub">Saat user tempel URL langsung</text>
+                <text x="606" y="386" text-anchor="middle" class="sub">youtube.com/watch atau youtu.be</text>
+              </g>
+
+              <!-- Col 4: Playback -->
+              <g class="arch-node" data-itnode="json">
+                <rect x="772" y="64" width="180" height="90" rx="12" />
+                <text x="862" y="92" text-anchor="middle" font-size="12" font-weight="800">JSON Ringan (~1 KB)</text>
+                <text x="862" y="110" text-anchor="middle" class="sub">id: "yt:&lt;11-char&gt;"</text>
+                <text x="862" y="126" text-anchor="middle" class="sub">title, artist, durationSec</text>
+                <text x="862" y="142" text-anchor="middle" class="sub">thumbnailUrl</text>
+              </g>
+              <g class="arch-node" data-itnode="iframe">
+                <rect x="772" y="204" width="180" height="86" rx="12" />
+                <text x="862" y="232" text-anchor="middle" font-size="12" font-weight="800">Hidden YT IFrame</text>
+                <text x="862" y="250" text-anchor="middle" class="sub">PlayerProvider.play()</text>
+                <text x="862" y="268" text-anchor="middle" class="sub">ytPlayer.loadVideoById()</text>
+              </g>
+              <g class="arch-node" data-itnode="cdn">
+                <rect x="772" y="332" width="180" height="76" rx="12" />
+                <text x="862" y="360" text-anchor="middle" font-size="12" font-weight="800">YouTube Media CDN</text>
+                <text x="862" y="378" text-anchor="middle" class="sub">Opus 160k · 48 kHz Direct</text>
+                <text x="862" y="394" text-anchor="middle" class="sub">&amp; i.ytimg.com Cover Art</text>
+              </g>
+
+              <circle id="itPacket" class="packet-dot" r="8" cx="0" cy="0" />
+            </svg>
+          </div>
+
+          <aside class="inspector" id="itInspector">
+            <span class="badge green" id="itBadge">MODE INNERTUBE: CHARTS</span>
+            <h3 id="itTitle">—</h3>
+            <div class="inspector-box">
+              <strong>Endpoint &amp; Context Payload</strong>
+              <span class="mono" id="itEndpoint">—</span>
+            </div>
+            <div class="inspector-box">
+              <strong>Caching &amp; Parsing di Go</strong>
+              <span id="itCache">—</span>
+            </div>
+            <p id="itDesc">—</p>
+            <div class="inspector-box" style="margin-top:auto;">
+              <strong>Kenapa Pakai InnerTube?</strong>
+              Tidak butuh kuota YouTube Data API search yang mahal (100 unit/query), hasil asli YouTube Music (<span class="mono">WEB_REMIX</span>), dan audio tetap di-stream langsung dari browser ke CDN YouTube!
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 4: INTERACTIVE FLOW SIMULATOR ==================== -->
+      <section class="slide" id="slide-3">
+        <div class="scenario-bar">
+          <div>
+            <span class="eyebrow">SIMULATOR ALUR END-TO-END (TUNJUK DARI MANA KE MANA)</span>
+            <h1 class="slide-title">Trace Langkah-demi-Langkah 5 Alur Inti SonicCloud</h1>
+          </div>
+          <div class="scenario-tabs" id="scenarioTabs">
+            <button class="pill-btn active" data-sc="oauth">1. Google OAuth</button>
+            <button class="pill-btn" data-sc="innertube">2. InnerTube + CDN</button>
+            <button class="pill-btn" data-sc="party">3. Party Sync &amp; Vote</button>
+            <button class="pill-btn" data-sc="lyrics">4. Lirik &amp; History</button>
+            <button class="pill-btn" data-sc="avatar">5. Upload Foto Profil</button>
+          </div>
+        </div>
+
+        <div class="diagram-workspace">
+          <div class="svg-box">
+            <svg id="flowSvg" viewBox="0 0 960 440" role="img" aria-label="Simulator alur data SonicCloud">
+              <defs>
+                <marker id="fArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--wire)" />
+                </marker>
+                <marker id="fArrowAct" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                </marker>
+              </defs>
+
+              <rect x="14" y="16" width="194" height="408" rx="16" fill="var(--surface-alt)" opacity="0.55" />
+              <text x="111" y="38" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">1. LAYER KLIEN (USER)</text>
+
+              <rect x="234" y="16" width="196" height="408" rx="16" fill="var(--surface-alt)" opacity="0.55" />
+              <text x="332" y="38" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">2. NEXT.JS (:3000)</text>
+
+              <rect x="456" y="16" width="222" height="408" rx="16" fill="var(--surface-alt)" opacity="0.55" />
+              <text x="567" y="38" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">3. GO BACKEND (:8000)</text>
+
+              <rect x="704" y="16" width="242" height="408" rx="16" fill="var(--surface-alt)" opacity="0.55" />
+              <text x="825" y="38" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--muted)">4. DATA &amp; CLOUD EKSTERNAL</text>
+
+              <!-- Wires -->
+              <path id="fw-u1-next" class="wire" d="M 192 124 L 250 124" marker-end="url(#fArrow)" />
+              <path id="fw-next-go" class="wire" d="M 414 124 L 474 124" marker-end="url(#fArrow)" />
+              <path id="fw-go-db" class="wire" d="M 662 124 L 722 96" marker-end="url(#fArrow)" />
+              <path id="fw-go-google" class="wire" d="M 662 146 L 722 200" marker-end="url(#fArrow)" />
+              <path id="fw-go-yt" class="wire" d="M 662 162 L 722 302" marker-end="url(#fArrow)" />
+              <path id="fw-go-lrc" class="wire" d="M 662 178 L 722 384" marker-end="url(#fArrow)" />
+
+              <path id="fw-u1-ws" class="wire" d="M 192 162 C 290 250, 380 285, 474 285" marker-end="url(#fArrow)" />
+              <path id="fw-ws-u2" class="wire" d="M 474 316 C 360 330, 290 338, 192 338" marker-end="url(#fArrow)" />
+              <path id="fw-u1-iframe" class="wire" d="M 111 180 L 111 226" marker-end="url(#fArrow)" />
+              <path id="fw-iframe-yt" class="wire plane-media" d="M 192 256 C 370 256, 520 355, 722 316" marker-end="url(#fArrow)" />
+              <path id="fw-u1-google" class="wire" d="M 192 104 C 370 50, 560 50, 722 184" marker-end="url(#fArrow)" />
+
+              <!-- Nodes -->
+              <g class="arch-node" data-fnode="u1">
+                <rect x="30" y="76" width="162" height="104" rx="14" />
+                <text x="111" y="106" text-anchor="middle" font-size="13" font-weight="800">Browser User A</text>
+                <text x="111" y="125" text-anchor="middle" class="sub">React UI + PlayerProvider</text>
+                <text x="111" y="142" text-anchor="middle" class="sub">Host / Pendengar Utama</text>
+                <text x="111" y="160" text-anchor="middle" class="sub">ClockTracker &amp; Canvas</text>
+              </g>
+              <g class="arch-node" data-fnode="iframe">
+                <rect x="30" y="226" width="162" height="60" rx="12" />
+                <text x="111" y="252" text-anchor="middle" font-size="12" font-weight="800">Hidden YT IFrame</text>
+                <text x="111" y="270" text-anchor="middle" class="sub">Direct Opus Audio Engine</text>
+              </g>
+              <g class="arch-node" data-fnode="u2">
+                <rect x="30" y="310" width="162" height="82" rx="14" />
+                <text x="111" y="340" text-anchor="middle" font-size="13" font-weight="800">Browser User B</text>
+                <text x="111" y="359" text-anchor="middle" class="sub">Anggota Party Sync</text>
+                <text x="111" y="376" text-anchor="middle" class="sub">Sinkron Playhead &amp; Vote</text>
+              </g>
+              <g class="arch-node" data-fnode="next">
+                <rect x="250" y="76" width="164" height="110" rx="14" />
+                <text x="332" y="108" text-anchor="middle" font-size="13" font-weight="800">Next.js App Router</text>
+                <text x="332" y="127" text-anchor="middle" class="sub">SSR (fetchGoApi)</text>
+                <text x="332" y="144" text-anchor="middle" class="sub">Proxy /api/* &amp; /invite/*</text>
+                <text x="332" y="163" text-anchor="middle" class="sub">Same-Origin Cookie</text>
+              </g>
+              <g class="arch-node" data-fnode="go">
+                <rect x="474" y="76" width="188" height="120" rx="14" />
+                <text x="568" y="106" text-anchor="middle" font-size="13" font-weight="800">Go REST API &amp; Auth</text>
+                <text x="568" y="125" text-anchor="middle" class="sub">YouTubeHandler InnerTube</text>
+                <text x="568" y="143" text-anchor="middle" class="sub">JWT + Argon2id + AES-GCM</text>
+                <text x="568" y="161" text-anchor="middle" class="sub">Avatar Immutable Endpoint</text>
+              </g>
+              <g class="arch-node" data-fnode="ws">
+                <rect x="474" y="250" width="188" height="122" rx="14" />
+                <text x="568" y="278" text-anchor="middle" font-size="13" font-weight="800">Go PartyStore &amp; Hub</text>
+                <text x="568" y="297" text-anchor="middle" class="sub">WebSocket (soniccloud.v1)</text>
+                <text x="568" y="315" text-anchor="middle" class="sub">Anchor Clock (+350ms)</text>
+                <text x="568" y="333" text-anchor="middle" class="sub">Queue Vote &amp; ChatBudget</text>
+                <text x="568" y="351" text-anchor="middle" class="sub">Heartbeat 5s &amp; Grace 45s</text>
+              </g>
+              <g class="arch-node" data-fnode="db">
+                <rect x="722" y="58" width="208" height="80" rx="14" />
+                <text x="826" y="86" text-anchor="middle" font-size="13" font-weight="800">PostgreSQL DB</text>
+                <text x="826" y="105" text-anchor="middle" class="sub">users, playlists, favorites,</text>
+                <text x="826" y="122" text-anchor="middle" class="sub">history, custom_avatar_url</text>
+              </g>
+              <g class="arch-node" data-fnode="google">
+                <rect x="722" y="156" width="208" height="80" rx="14" />
+                <text x="826" y="185" text-anchor="middle" font-size="12.5" font-weight="800">Google OAuth &amp; YT API v3</text>
+                <text x="826" y="204" text-anchor="middle" class="sub">Login, Refresh Token,</text>
+                <text x="826" y="221" text-anchor="middle" class="sub">Playlist &amp; Liked Videos</text>
+              </g>
+              <g class="arch-node" data-fnode="yt">
+                <rect x="722" y="254" width="208" height="78" rx="14" />
+                <text x="826" y="283" text-anchor="middle" font-size="12.5" font-weight="800">InnerTube &amp; YT Media CDN</text>
+                <text x="826" y="302" text-anchor="middle" class="sub">youtubei/v1/* (Metadata)</text>
+                <text x="826" y="319" text-anchor="middle" class="sub">&amp; Direct Opus Audio Stream</text>
+              </g>
+              <g class="arch-node" data-fnode="lrc">
+                <rect x="722" y="348" width="208" height="62" rx="12" />
+                <text x="826" y="375" text-anchor="middle" font-size="12.5" font-weight="800">LRCLIB Lyrics API</text>
+                <text x="826" y="393" text-anchor="middle" class="sub">Lirik Sinkron Timestamp LRC</text>
+              </g>
+
+              <circle id="flowPacket" class="packet-dot" r="8" cx="0" cy="0" />
+            </svg>
+          </div>
+
+          <aside class="inspector">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="badge" id="stepBadge">LANGKAH 1 / 6</span>
+              <button id="autoPlayBtn" class="tool-btn" style="padding:4px 10px;">▶ Auto</button>
+            </div>
+            <div class="step-dots" id="stepDots"></div>
+            <h3 id="stepTitle">—</h3>
+            <div class="inspector-box">
+              <strong>Arah Aliran Data</strong>
+              <span id="stepRoute" style="color:var(--accent);font-weight:700;">—</span>
+            </div>
+            <div class="inspector-box">
+              <strong>Endpoint / Protokol</strong>
+              <span class="mono" id="stepEndpoint">—</span>
+            </div>
+            <p id="stepDesc">—</p>
+            <div style="margin-top:auto;display:flex;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
+              <button id="prevStepBtn" class="nav-btn" style="flex:1;">← Mundur</button>
+              <button id="nextStepBtn" class="nav-btn primary" style="flex:1;">Lanjut →</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 5: INTERACTIVE ERD & SECURITY ==================== -->
+      <section class="slide" id="slide-4">
+        <div>
+          <span class="eyebrow">STORAGE NODE (POSTGRESQL) &amp; KEAMANAN BERLAPIS</span>
+          <h1 class="slide-title">Skema ERD Interaktif (5 Tabel Inti) &amp; Pertahanan Keamanan</h1>
+          <p class="slide-sub">Klik salah satu tabel pada diagram ERD untuk melihat detail kolom, indeks, dan alasan desainnya.</p>
+        </div>
+
+        <div class="diagram-workspace">
+          <div class="svg-box">
+            <svg id="erdSvg" viewBox="0 0 880 410" role="img" aria-label="Diagram ERD PostgreSQL SonicCloud">
+              <defs>
+                <marker id="erdArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                </marker>
+              </defs>
+
+              <!-- Relations -->
+              <path id="ew-u-p" class="wire" d="M 276 156 L 348 92" marker-end="url(#erdArr)" />
+              <path id="ew-p-ps" class="wire" d="M 556 92 L 626 92" marker-end="url(#erdArr)" />
+              <path id="ew-u-f" class="wire" d="M 276 204 L 348 204" marker-end="url(#erdArr)" />
+              <path id="ew-u-h" class="wire" d="M 276 254 L 348 320" marker-end="url(#erdArr)" />
+
+              <text x="305" y="114" font-size="10.5" font-weight="700" fill="var(--muted)">1 : N</text>
+              <text x="582" y="84" font-size="10.5" font-weight="700" fill="var(--muted)">1 : N</text>
+              <text x="304" y="196" font-size="10.5" font-weight="700" fill="var(--muted)">1 : N</text>
+              <text x="305" y="302" font-size="10.5" font-weight="700" fill="var(--muted)">1 : N</text>
+
+              <!-- USERS -->
+              <g class="arch-node is-selected" data-erd="users">
+                <rect x="24" y="68" width="252" height="270" rx="14" />
+                <text x="150" y="96" text-anchor="middle" font-size="13.5" font-weight="800">users</text>
+                <line x1="38" y1="108" x2="262" y2="108" stroke="var(--border)" />
+                <text x="40" y="128" font-size="11">🔑 id (UUID PK)</text>
+                <text x="40" y="148" font-size="11">email (VARCHAR UK)</text>
+                <text x="40" y="168" font-size="11">password_hash (Argon2id)</text>
+                <text x="40" y="188" font-size="11">display_name · role · is_active</text>
+                <text x="40" y="208" font-size="11">google_sub (Partial Unique)</text>
+                <text x="40" y="228" font-size="11">custom_avatar_url (Terpisah)</text>
+                <text x="40" y="248" font-size="11">google_avatar_url</text>
+                <text x="40" y="268" font-size="11">google_access_token (enc:v1:)</text>
+                <text x="40" y="288" font-size="11">google_refresh_token (enc:v1:)</text>
+                <text x="40" y="308" font-size="11">google_token_expires_at</text>
+                <text x="40" y="326" font-size="10.5" class="sub">created_at · updated_at</text>
+              </g>
+
+              <!-- PLAYLISTS -->
+              <g class="arch-node" data-erd="playlists">
+                <rect x="348" y="36" width="208" height="114" rx="14" />
+                <text x="452" y="62" text-anchor="middle" font-size="13" font-weight="800">playlists</text>
+                <line x1="362" y1="73" x2="542" y2="73" stroke="var(--border)" />
+                <text x="364" y="93" font-size="11">🔑 id (UUID PK)</text>
+                <text x="364" y="112" font-size="11">🔗 user_id (FK → users)</text>
+                <text x="364" y="131" font-size="11">name · description · is_public</text>
+              </g>
+
+              <!-- PLAYLIST_SONGS -->
+              <g class="arch-node" data-erd="playlist_songs">
+                <rect x="626" y="36" width="230" height="134" rx="14" />
+                <text x="741" y="62" text-anchor="middle" font-size="13" font-weight="800">playlist_songs</text>
+                <line x1="640" y1="73" x2="842" y2="73" stroke="var(--border)" />
+                <text x="642" y="93" font-size="11">🔑 (playlist_id, video_id) PK</text>
+                <text x="642" y="112" font-size="11">title · artist · duration_seconds</text>
+                <text x="642" y="131" font-size="11">thumbnail_url · genre</text>
+                <text x="642" y="150" font-size="11">position (UK per playlist)</text>
+              </g>
+
+              <!-- FAVORITES -->
+              <g class="arch-node" data-erd="favorites">
+                <rect x="348" y="164" width="250" height="104" rx="14" />
+                <text x="473" y="189" text-anchor="middle" font-size="13" font-weight="800">favorites</text>
+                <line x1="362" y1="200" x2="584" y2="200" stroke="var(--border)" />
+                <text x="364" y="220" font-size="11">🔑 (user_id, video_id) Composite PK</text>
+                <text x="364" y="239" font-size="11">title · artist · duration · thumbnail</text>
+                <text x="364" y="256" font-size="10.5" class="sub">Sinkron di SongCard &amp; Party Hero</text>
+              </g>
+
+              <!-- LISTENING_HISTORY -->
+              <g class="arch-node" data-erd="listening_history">
+                <rect x="348" y="282" width="250" height="110" rx="14" />
+                <text x="473" y="307" text-anchor="middle" font-size="13" font-weight="800">listening_history</text>
+                <line x1="362" y1="318" x2="584" y2="318" stroke="var(--border)" />
+                <text x="364" y="338" font-size="11">🔑 id (UUID PK) · 🔗 user_id</text>
+                <text x="364" y="357" font-size="11">video_id · title · artist · genre</text>
+                <text x="364" y="376" font-size="11">listened_seconds · listened_at</text>
+              </g>
+
+              <!-- Note box -->
+              <g class="arch-node" data-erd="no_songs">
+                <rect x="626" y="210" width="230" height="148" rx="14" stroke-dasharray="6 4" />
+                <text x="741" y="238" text-anchor="middle" font-size="12" font-weight="800">Tanpa Tabel "songs" / "genres"</text>
+                <text x="741" y="262" text-anchor="middle" class="sub">Katalog &amp; audio tidak disimpan</text>
+                <text x="741" y="279" text-anchor="middle" class="sub">di PostgreSQL / S3 lokal.</text>
+                <text x="741" y="300" text-anchor="middle" class="sub">Semua videoId berasal live</text>
+                <text x="741" y="317" text-anchor="middle" class="sub">dari YouTube InnerTube API!</text>
+                <text x="741" y="340" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--green)">→ Storage Super Hemat</text>
+              </g>
+            </svg>
+          </div>
+
+          <aside class="inspector" id="erdInspector">
+            <span class="badge blue">TABEL: USERS</span>
+            <h3>Identitas, Foto Kustom &amp; Enkripsi Token</h3>
+            <p>Menyimpan akun email/password dan akun Google secara terpadu dalam satu tabel dengan proteksi berlapis.</p>
+            <div class="inspector-box">
+              <strong>Keamanan Kriptografi</strong>
+              • Password: <strong>Argon2id</strong> (akun Google memakai sentinel <span class="mono">!google-oauth!</span>).<br/>
+              • Token Google: <strong>AES-256-GCM</strong> (<span class="mono">enc:v1:</span>).<br/>
+              • Anti-Duplikat: <em>Partial unique index</em> pada <span class="mono">google_sub</span>.
+            </div>
+            <div class="inspector-box">
+              <strong>Optimasi Avatar</strong>
+              <span class="mono">custom_avatar_url</span> terpisah dari <span class="mono">google_avatar_url</span> dan dilayani via <span class="mono">GET /api/avatars/{id}</span> + cache immutable.
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 6: DEPLOYMENT, API & UI ==================== -->
+      <section class="slide" id="slide-5">
+        <div>
+          <span class="eyebrow">DEPLOYMENT RAILWAY · API MAP · UI/UX 60 FPS</span>
+          <h1 class="slide-title">Siap Produksi di Cloud &amp; Pengalaman Antarmuka Modern</h1>
+          <p class="slide-sub">Ringkasan konfigurasi Railway vs Lokal, peta endpoint utama, dan keunggulan interaksi UI SonicCloud.</p>
+        </div>
+
+        <div class="grid-3" style="flex:1;min-height:0;">
+          <div class="card" style="overflow-y:auto;">
+            <span class="badge">DEPLOYMENT</span>
+            <h3 style="margin:8px 0 10px;font-size:15.5px;">Lokal vs Railway Cloud</h3>
+            <table class="clean-table">
+              <thead><tr><th>Komponen</th><th>Railway Produksi</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Frontend</strong></td><td><span class="mono">https://&lt;app&gt;.up.railway.app</span></td></tr>
+                <tr><td><strong>Internal Proxy</strong></td><td><span class="mono">GO_API_URL</span> (Next.js Rewrites)</td></tr>
+                <tr><td><strong>WebSocket</strong></td><td><span class="mono">NEXT_PUBLIC_WS_URL (wss://)</span></td></tr>
+                <tr><td><strong>OAuth Callback</strong></td><td><span class="mono">GOOGLE_REDIRECT_URL</span> HTTPS</td></tr>
+                <tr><td><strong>Cookie Sesi</strong></td><td>Otomatis <span class="mono">Secure=true</span></td></tr>
+                <tr><td><strong>Verif Domain</strong></td><td><span class="mono">public/googlee85d...html</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card" style="overflow-y:auto;">
+            <span class="badge green">ENDPOINT INTI</span>
+            <h3 style="margin:8px 0 10px;font-size:15.5px;">REST &amp; WebSocket Go</h3>
+            <ul class="feature-list">
+              <li><span class="mono">GET /api/auth/google*</span> — OAuth 2.0 + status redirectUri.</li>
+              <li><span class="mono">GET /api/avatars/{id}</span> — Biner foto kustom immutable.</li>
+              <li><span class="mono">GET /api/songs &amp; /genres</span> — InnerTube (cached 10m/15m).</li>
+              <li><span class="mono">GET /api/youtube/search &amp; /radio</span> — Live InnerTube.</li>
+              <li><span class="mono">GET /api/google/youtube/*</span> — Playlist &amp; Liked Google.</li>
+              <li><span class="mono">GET /api/lyrics</span> — Lirik sinkron LRCLIB.</li>
+              <li><span class="mono">WS /ws/parties/{code}</span> — Anchor Clock, Vote, Chat.</li>
+            </ul>
+          </div>
+
+          <div class="card" style="overflow-y:auto;display:flex;flex-direction:column;gap:9px;">
+            <span class="badge blue">UI / UX INTERAKTIF</span>
+            <h3 style="margin:2px 0 2px;font-size:15.5px;">Fitur Antarmuka 60 FPS</h3>
+            <div class="inspector-box">
+              <strong>📐 3 Kolom + Mini Player Auto-Center</strong>
+              Sidebar Kiri · Konten Tengah · Panel Kanan (Antrean + Vote &amp; Obrolan). Pill player selalu tepat di tengah kolom utama.
+            </div>
+            <div class="inspector-box">
+              <strong>✨ FLIP Morphing 3 Tahap</strong>
+              Mini Player Bawah ↔ Kartu Tengah <span class="mono">/party</span> ↔ Layar Penuh + Lirik Sinkron (<span class="mono">player-morph.ts</span>).
+            </div>
+            <div class="inspector-box">
+              <strong>🪩 Topbar Space Melebar (Bounce Tipis)</strong>
+              Minimalis saat tertutup; melebar halus ke bawah menampilkan profil anggota Party, <em>Salin Tautan</em>, dan kontrol Host.
+            </div>
+            <div class="inspector-box">
+              <strong>🌗 Tema Progresif + Staggered Search</strong>
+              View Transition radial dari tombol tema + animasi bertingkat hasil pencarian.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="deck-footer">
+      <div>Shortcut: <strong>← / →</strong> slide/langkah · <strong>L</strong> laser · <strong>T</strong> tema · <strong>F</strong> fullscreen · Klik kotak diagram untuk menunjuk!</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="slideCounter" style="font-weight:700;color:var(--text);">Slide 1 / 6</span>
+        <button id="prevSlideBtn" class="nav-btn">← Sebelumnya</button>
+        <button id="nextSlideBtn" class="nav-btn primary">Berikutnya →</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    /* ======================== SLIDE NAVIGATION ======================== */
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const pillBtns = Array.from(document.querySelectorAll('.slide-pills .pill-btn'));
+    const counterEl = document.getElementById('slideCounter');
+    const prevSlideBtn = document.getElementById('prevSlideBtn');
+    const nextSlideBtn = document.getElementById('nextSlideBtn');
+    let currentSlide = 0;
+
+    function goToSlide(idx) {
+      currentSlide = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => s.classList.toggle('active', i === currentSlide));
+      pillBtns.forEach((b, i) => b.classList.toggle('active', i === currentSlide));
+      counterEl.textContent = `Slide ${currentSlide + 1} / ${slides.length}`;
+      prevSlideBtn.disabled = currentSlide === 0;
+      nextSlideBtn.disabled = currentSlide === slides.length - 1;
+      if (currentSlide === 2) renderITMode(currentITMode);
+      if (currentSlide === 3) renderFlowStep();
+    }
+
+    pillBtns.forEach(btn => btn.addEventListener('click', () => goToSlide(Number(btn.dataset.slide))));
+    prevSlideBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
+    nextSlideBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+
+    /* ======================== LASER, THEME & FULLSCREEN ======================== */
+    const laserDot = document.getElementById('laser-dot');
+    const laserBtn = document.getElementById('laserBtn');
+    function toggleLaser() {
+      const on = document.body.classList.toggle('laser-on');
+      laserBtn.classList.toggle('is-on', on);
+    }
+    laserBtn.addEventListener('click', toggleLaser);
+    window.addEventListener('mousemove', (e) => {
+      if (!document.body.classList.contains('laser-on')) return;
+      laserDot.style.left = e.clientX + 'px';
+      laserDot.style.top = e.clientY + 'px';
+    });
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const root = document.documentElement;
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    document.getElementById('fsBtn').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        if (currentSlide === 3 && currentStep < SCENARIOS[currentScenario].steps.length - 1) {
+          currentStep++;
+          renderFlowStep();
+        } else {
+          goToSlide(currentSlide + 1);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (currentSlide === 3 && currentStep > 0) {
+          currentStep--;
+          renderFlowStep();
+        } else {
+          goToSlide(currentSlide - 1);
+        }
+      } else if (e.key.toLowerCase() === 'l') toggleLaser();
+      else if (e.key.toLowerCase() === 't') document.getElementById('themeBtn').click();
+      else if (e.key.toLowerCase() === 'f') document.getElementById('fsBtn').click();
+    });
+
+    /* ======================== SHARED PACKET HELPER ======================== */
+    function animatePacket(dotEl, pathId, durationMs, reverse = false, colorVar = 'var(--accent)') {
+      return new Promise(resolve => {
+        const path = document.getElementById(pathId);
+        if (!path) { resolve(); return; }
+        const len = path.getTotalLength();
+        dotEl.style.fill = colorVar;
+        dotEl.classList.add('is-visible');
+        const start = performance.now();
+        function frame(now) {
+          const t = Math.min(1, (now - start) / durationMs);
+          const pt = path.getPointAtLength(reverse ? len * (1 - t) : len * t);
+          dotEl.setAttribute('cx', pt.x);
+          dotEl.setAttribute('cy', pt.y);
+          if (t < 1) requestAnimationFrame(frame);
+          else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    /* ======================== SLIDE 2: HYBRID CLOUD TOPOLOGY ======================== */
+    const CLOUD_INFO = {
+      c1: {
+        badge: 'LAYER KLIEN · HOST PARTY',
+        title: 'Klien 1 (Browser Host)',
+        desc: 'Menjalankan antarmuka React 19 (AppShell 3 kolom, Topbar Space dinamis, QueueChatPanel), mengelola kontrol ruang Party, serta memutar audio lewat Hidden YouTube IFrame.',
+        detail: 'Terhubung lewat 3 jalur sekaligus: HTTPS ke Edge Proxy, WSS ke Go PartyHub, dan Direct Media Stream ke YouTube CDN.',
+        wires: ['tw-c1-rtr', 'tw-c1-ws', 'tw-c-cdn'], wireClass: 'is-active'
+      },
+      c2: {
+        badge: 'LAYER KLIEN · ANGGOTA / SOLO',
+        title: 'Klien 2 (Anggota Party / Pendengar)',
+        desc: 'Menerima broadcast anchor state (+350ms lead time), melakukan kalibrasi jam via ClockTracker, memberi vote antrean naik, dan mengirim pesan obrolan real-time.',
+        detail: 'Koreksi seek() otomatis hanya dipicu saat drift > 0.55 detik agar audio tetap mulus tanpa patah-patah.',
+        wires: ['tw-c2-rtr', 'tw-c2-ws', 'tw-c-cdn'], wireClass: 'is-active-blue'
+      },
+      iframe: {
+        badge: 'DIRECT MEDIA PLANE',
+        title: 'Hidden YouTube IFrame Audio Engine',
+        desc: 'Komponen audio tersembunyi di RootLayout (PlayerProvider) yang memuat videoId hasil pencarian InnerTube tanpa popup video dan tetap hidup saat user berpindah halaman.',
+        detail: 'Audio Opus 160k / 48 kHz mengalir langsung dari YouTube Media CDN ke browser — server Railway tidak terbebani bandwidth streaming!',
+        wires: ['tw-c-cdn'], wireClass: 'is-active-green'
+      },
+      admin: {
+        badge: 'AWAN ADMIN',
+        title: 'Railway Console & Panel /admin',
+        desc: 'Mengelola infrastruktur container, environment variables (.env), logs deployment di Railway, serta manajemen user di /admin SonicCloud.',
+        detail: 'Endpoint /api/admin/* dilindungi middleware RequireAdmin yang mengecek role ADMIN langsung ke PostgreSQL.',
+        wires: ['tw-adm-rtr'], wireClass: 'is-active'
+      },
+      router: {
+        badge: 'SWITCH / EDGE PROXY',
+        title: 'Railway Edge Proxy + Next.js Rewrites',
+        desc: 'Menerima trafik publik HTTPS dari internet, terminasi TLS, dan meneruskan rute ke container Next.js maupun internal API Go (*.railway.internal).',
+        detail: 'Menjaga cookie sesi tetap same-origin dan mengarahkan callback Google OAuth ke domain publik HTTPS.',
+        wires: ['tw-c1-rtr', 'tw-c2-rtr', 'tw-adm-rtr', 'tw-rtr-n1'], wireClass: 'is-active'
+      },
+      node1: {
+        badge: 'COMPUTE NODE 1',
+        title: 'Container Frontend Next.js 16 (:3000)',
+        desc: 'Menjalankan Server-Side Rendering (fetchGoApi meneruskan cookie sesi), menyajikan halaman publik (/privacy, /terms, file verifikasi Google), dan proxy /api/*.',
+        detail: 'Terpisah dari backend Go sehingga UI dapat di-build ulang tanpa memutus arsitektur API.',
+        wires: ['tw-rtr-n1', 'tw-n1-n2'], wireClass: 'is-active'
+      },
+      node2: {
+        badge: 'COMPUTE NODE 2',
+        title: 'Container Backend Go 1.27 & WS Hub (:8000)',
+        desc: 'Otak aplikasi: REST API, Auth (JWT/Argon2id/AES-GCM), klien YouTube Music InnerTube + TTL cache, klien Google YouTube Data API v3, LRCLIB, dan mesin in-memory Party WebSocket.',
+        detail: 'Menjalankan goroutine HeartbeatLoop 5 detik, grace period 45 detik, dan 3 token bucket terpisah.',
+        wires: ['tw-n1-n2', 'tw-n2-db', 'tw-n2-it', 'tw-n2-google', 'tw-n2-lrc', 'tw-c1-ws', 'tw-c2-ws'], wireClass: 'is-active'
+      },
+      db: {
+        badge: 'STORAGE NODE',
+        title: 'Managed PostgreSQL (5 Tabel Inti)',
+        desc: 'Menyimpan users (password Argon2id, token Google terenkripsi AES-GCM, custom_avatar_url), playlists, playlist_songs, favorites, dan listening_history.',
+        detail: 'Tidak menyimpan file audio MP3 maupun katalog global; ukuran database sangat ringkas dan cepat.',
+        wires: ['tw-n2-db'], wireClass: 'is-active'
+      },
+      innertube: {
+        badge: 'CATALOG ENGINE',
+        title: 'YouTube Music InnerTube API',
+        desc: 'Sumber katalog live SonicCloud: POST /youtubei/v1/browse (Charts & Genre), /search (WEB_REMIX & WEB), /next (Radio RDAMVM), dan /oembed (Paste URL).',
+        detail: 'Hanya mengirim metadata ringan (~1 KB JSON) ke Go Backend; lihat detail topologinya di Slide 3!',
+        wires: ['tw-n2-it'], wireClass: 'is-active-green'
+      },
+      google: {
+        badge: 'EXTERNAL IDENTITY & LIBRARY',
+        title: 'Google OAuth 2.0 & YouTube Data API v3',
+        desc: 'Mengautentikasi akun Google (scope openid email profile youtube.readonly) serta membaca playlist YouTube pribadi dan daftar video yang disukai user.',
+        detail: 'Token disimpan terenkripsi AES-256-GCM dan otomatis di-refresh oleh Go Backend sebelum kedaluwarsa.',
+        wires: ['tw-n2-google'], wireClass: 'is-active'
+      },
+      lrclib: {
+        badge: 'EXTERNAL LYRICS',
+        title: 'LRCLIB Synced Lyrics Cloud',
+        desc: 'Menyediakan lirik ber-timestamp (format LRC) untuk FullScreenPlayer setelah Go membersihkan noise judul lagu seperti "(Official Video)".',
+        detail: 'Lirik otomatis menggulir mengikuti currentTime audio secara real-time.',
+        wires: ['tw-n2-lrc'], wireClass: 'is-active'
+      },
+      ytcdn: {
+        badge: 'DIRECT MEDIA CDN',
+        title: 'YouTube Media CDN (Opus & i.ytimg.com)',
+        desc: 'Menyalurkan stream audio Opus dan gambar sampul album langsung ke browser klien tanpa melewati server Railway.',
+        detail: 'Inilah alasan arsitektur SonicCloud sangat hemat biaya cloud dan berlatensi rendah.',
+        wires: ['tw-c-cdn'], wireClass: 'is-active-green'
+      }
+    };
+
+    const cloudSvg = document.getElementById('cloudSvg');
+    const cloudInspector = document.getElementById('cloudInspector');
+    const cloudPacket = document.getElementById('cloudPacket');
+
+    function resetCloud() {
+      cloudPacket.classList.remove('is-visible');
+      cloudSvg.querySelectorAll('.arch-node').forEach(n => n.classList.remove('is-selected', 'is-dim'));
+      cloudSvg.querySelectorAll('.wire').forEach(w => {
+        w.classList.remove('is-active', 'is-active-green', 'is-active-blue', 'is-dim');
+        w.setAttribute('marker-end', 'url(#arr)');
+      });
+    }
+
+    function selectCloud(key) {
+      const info = CLOUD_INFO[key];
+      if (!info) return;
+      const cls = info.wireClass || 'is-active';
+      const mk = cls === 'is-active-green' ? 'url(#arrGreen)' : cls === 'is-active-blue' ? 'url(#arrBlue)' : 'url(#arrAct)';
+      cloudSvg.querySelectorAll('.arch-node').forEach(n => {
+        const m = n.dataset.cloud === key;
+        n.classList.toggle('is-selected', m);
+        n.classList.toggle('is-dim', !m);
+      });
+      cloudSvg.querySelectorAll('.wire').forEach(w => {
+        const a = info.wires.includes(w.id);
+        w.classList.remove('is-active', 'is-active-green', 'is-active-blue', 'is-dim');
+        w.classList.add(a ? cls : 'is-dim');
+        w.setAttribute('marker-end', a ? mk : 'url(#arr)');
+      });
+      cloudInspector.innerHTML = `
+        <span class="badge ${cls === 'is-active-green' ? 'green' : cls === 'is-active-blue' ? 'blue' : ''}">${info.badge}</span>
+        <h3>${info.title}</h3>
+        <p>${info.desc}</p>
+        <div class="inspector-box"><strong>Detail Teknis</strong>${info.detail}</div>
+      `;
+    }
+
+    cloudSvg.querySelectorAll('.arch-node').forEach(n => n.addEventListener('click', () => selectCloud(n.dataset.cloud)));
+    document.getElementById('resetCloudBtn').addEventListener('click', resetCloud);
+
+    async function runCloudTrace(hops, colorVar) {
+      resetCloud();
+      for (const h of hops) {
+        selectCloud(h.node);
+        await animatePacket(cloudPacket, h.wire, 700, h.rev, colorVar);
+      }
+      cloudPacket.classList.remove('is-visible');
+    }
+
+    document.getElementById('animControlBtn').addEventListener('click', () => runCloudTrace([
+      { node: 'c1', wire: 'tw-c1-rtr', rev: false },
+      { node: 'router', wire: 'tw-rtr-n1', rev: false },
+      { node: 'node1', wire: 'tw-n1-n2', rev: false },
+      { node: 'db', wire: 'tw-n2-db', rev: false }
+    ], 'var(--accent)'));
+
+    document.getElementById('animInnerTubeBtn').addEventListener('click', () => runCloudTrace([
+      { node: 'node2', wire: 'tw-n2-it', rev: false },
+      { node: 'innertube', wire: 'tw-n2-it', rev: true },
+      { node: 'iframe', wire: 'tw-c-cdn', rev: false },
+      { node: 'ytcdn', wire: 'tw-c-cdn', rev: true }
+    ], 'var(--green)'));
+
+    document.getElementById('animWsBtn').addEventListener('click', () => runCloudTrace([
+      { node: 'c1', wire: 'tw-c1-ws', rev: false },
+      { node: 'node2', wire: 'tw-c2-ws', rev: true },
+      { node: 'c2', wire: 'tw-c2-ws', rev: false }
+    ], 'var(--blue)'));
+
+    /* ======================== SLIDE 3: INNERTUBE TOPOLOGY ======================== */
+    const IT_MODES = {
+      charts: {
+        badge: 'INNERTUBE · TRENDING CHARTS',
+        title: 'FetchGoogleChartSongs (Beranda & Rekomendasi)',
+        endpoint: 'POST https://music.youtube.com/youtubei/v1/browse (clientName: WEB_REMIX · browseId: FEmusic_charts)',
+        cache: 'Disimpan di chartsCache (sync.RWMutex) dengan TTL 10 menit. Cache Hit langsung mengembalikan JSON tanpa menghubungi Google.',
+        desc: 'Jika cache kosong/kedaluwarsa, Go memanggil FEmusic_charts, mengambil playlist chart pertama via ExtractFirstBrowsePlaylistIDFromInnerTube, lalu mem-parsing lagu menjadi GoogleSongDTO untuk diputar langsung di Hidden YT IFrame.',
+        nodes: ['trig_cache', 'cache', 'client', 'ep_browse', 'parser', 'json', 'iframe', 'cdn'],
+        wires: ['iw-req-cache', 'iw-cache-client', 'iw-client-browse', 'iw-it-parser', 'iw-parser-json', 'iw-json-iframe', 'iw-iframe-cdn'],
+        packet: 'iw-client-browse'
+      },
+      genres: {
+        badge: 'INNERTUBE · GENRE & MOODS',
+        title: 'FetchGoogleGenres & Filter Kategori Suasana',
+        endpoint: 'POST /youtubei/v1/browse (FEmusic_moods_and_genres & FEmusic_moods_and_genres_category)',
+        cache: 'Disimpan di genresCache (sync.RWMutex) dengan TTL 15 menit.',
+        desc: 'ExtractGenresFromInnerTube menelusuri tombol kategori suasana & genre YouTube Music secara rekursif. Saat user mengklik salah satu genre di /search, Go memanggil kategori terkait lalu menyajikan daftar lagunya.',
+        nodes: ['trig_cache', 'cache', 'client', 'ep_browse', 'parser', 'json'],
+        wires: ['iw-req-cache', 'iw-cache-client', 'iw-client-browse', 'iw-it-parser', 'iw-parser-json'],
+        packet: 'iw-req-cache'
+      },
+      search: {
+        badge: 'INNERTUBE · LIVE SEARCH',
+        title: 'Pencarian Musik (WEB_REMIX) & Video Umum (WEB)',
+        endpoint: 'POST music.youtube.com/youtubei/v1/search (WEB_REMIX) & www.youtube.com/youtubei/v1/search (WEB)',
+        cache: 'Live query (tanpa cache) dengan timeout HTTP 10 detik untuk hasil paling aktual.',
+        desc: 'Mode "Hanya Musik" menanyakan YouTube Music (WEB_REMIX) dan diparsing oleh ExtractMusicResultsFromInnerTube. Jika user memilih "Semua Video", Go menggunakan client WEB standar. Hasil ditampilkan dengan animasi staggered.',
+        nodes: ['trig_live', 'client', 'ep_search', 'parser', 'json', 'iframe', 'cdn'],
+        wires: ['iw-req-client', 'iw-client-search', 'iw-it-parser', 'iw-parser-json', 'iw-json-iframe', 'iw-iframe-cdn'],
+        packet: 'iw-client-search'
+      },
+      radio: {
+        badge: 'INNERTUBE · RADIO AUTOPLAY',
+        title: 'RadioNext (Putar Lagu Serupa Otomatis)',
+        endpoint: 'POST music.youtube.com/youtubei/v1/next (playlistId: "RDAMVM" + videoId, isAudioOnly: true)',
+        cache: 'Dipanggil dinamis oleh PlayerProvider saat lagu terakhir selesai & toggle Radio Autoplay aktif.',
+        desc: 'Go mengirimkan prefix playlist otomatis RDAMVM + videoId lagu saat ini ke /youtubei/v1/next. ExtractRadioResultsFromInnerTube mengambil lagu berikutnya agar musik terus mengalir tanpa henti.',
+        nodes: ['trig_live', 'client', 'ep_next', 'parser', 'json', 'iframe', 'cdn'],
+        wires: ['iw-req-client', 'iw-client-next', 'iw-it-parser', 'iw-parser-json', 'iw-json-iframe', 'iw-iframe-cdn'],
+        packet: 'iw-client-next'
+      },
+      oembed: {
+        badge: 'YOUTUBE · DIRECT URL PASTE',
+        title: 'fetchOEmbed (Tempel Tautan youtube.com / youtu.be)',
+        endpoint: 'GET https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={videoId}&format=json',
+        cache: 'Regex ytVideoIDRegex (11 karakter) mengekstrak videoId langsung dari URL tempelan.',
+        desc: 'Jika user menempel link YouTube langsung di kolom pencarian atau Party, Go mengekstrak videoId, memanggil oEmbed untuk judul & channel resmi, melengkapi thumbnail i.ytimg.com, lalu langsung siap diputar.',
+        nodes: ['trig_live', 'client', 'ep_oembed', 'parser', 'json', 'iframe', 'cdn'],
+        wires: ['iw-req-client', 'iw-client-oembed', 'iw-it-parser', 'iw-parser-json', 'iw-json-iframe', 'iw-iframe-cdn'],
+        packet: 'iw-client-oembed'
+      }
+    };
+
+    const itSvg = document.getElementById('itSvg');
+    const itPacket = document.getElementById('itPacket');
+    let currentITMode = 'charts';
+    let itAnimId = 0;
+
+    function loopITPacket(pathId) {
+      cancelAnimationFrame(itAnimId);
+      const path = document.getElementById(pathId);
+      if (!path) return;
+      const len = path.getTotalLength();
+      itPacket.style.fill = 'var(--green)';
+      itPacket.classList.add('is-visible');
+      const start = performance.now();
+      function tick(now) {
+        const t = ((now - start) % 1050) / 1050;
+        const pt = path.getPointAtLength(len * t);
+        itPacket.setAttribute('cx', pt.x);
+        itPacket.setAttribute('cy', pt.y);
+        itAnimId = requestAnimationFrame(tick);
+      }
+      itAnimId = requestAnimationFrame(tick);
+    }
+
+    function renderITMode(modeKey) {
+      currentITMode = modeKey;
+      const m = IT_MODES[modeKey];
+      document.querySelectorAll('#itModeTabs .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.it === modeKey));
+      document.getElementById('itBadge').textContent = m.badge;
+      document.getElementById('itTitle').textContent = m.title;
+      document.getElementById('itEndpoint').textContent = m.endpoint;
+      document.getElementById('itCache').textContent = m.cache;
+      document.getElementById('itDesc').textContent = m.desc;
+
+      itSvg.querySelectorAll('.arch-node').forEach(n => {
+        const hit = m.nodes.includes(n.dataset.itnode);
+        n.classList.toggle('is-selected', hit);
+        n.classList.toggle('is-dim', !hit);
+      });
+      itSvg.querySelectorAll('.wire').forEach(w => {
+        const hit = m.wires.includes(w.id);
+        w.classList.toggle('is-active-green', hit);
+        w.classList.toggle('is-dim', !hit);
+        w.setAttribute('marker-end', hit ? 'url(#itArrAct)' : 'url(#itArr)');
+      });
+      loopITPacket(m.packet);
+    }
+
+    document.querySelectorAll('#itModeTabs .pill-btn').forEach(b => b.addEventListener('click', () => renderITMode(b.dataset.it)));
+    itSvg.querySelectorAll('.arch-node').forEach(n => {
+      n.addEventListener('click', () => {
+        const id = n.dataset.itnode;
+        if (id === 'ep_browse') renderITMode('charts');
+        else if (id === 'ep_search') renderITMode('search');
+        else if (id === 'ep_next') renderITMode('radio');
+        else if (id === 'ep_oembed') renderITMode('oembed');
+        else if (id === 'cache') renderITMode('genres');
+      });
+    });
+
+    /* ======================== SLIDE 4: 5-SCENARIO FLOW SIMULATOR ======================== */
+    const SCENARIOS = {
+      oauth: {
+        steps: [
+          { title: '1. Klik "Masuk dengan Google"', route: 'Browser User A → Next.js Proxy → Go Auth', endpoint: 'GET /api/auth/google', desc: 'Browser memanggil /api/auth/google yang di-proxy oleh Next.js Rewrites ke Go Backend.', from: 'u1', to: 'go', wires: ['fw-u1-next', 'fw-next-go'], packet: 'fw-u1-next' },
+          { title: '2. State CSRF & Redirect Google', route: 'Go Backend → Browser → Google OAuth 2.0', endpoint: '302 accounts.google.com/o/oauth2/v2/auth', desc: 'Go membuat state UUID di cookie HttpOnly (soniccloud_oauth_state) dan mengarahkan user dengan scope openid email profile youtube.readonly.', from: 'u1', to: 'google', wires: ['fw-u1-google'], packet: 'fw-u1-google' },
+          { title: '3. Callback & Tukar Code', route: 'Go Backend ↔ Google Token Endpoint', endpoint: 'GET /api/auth/google/callback?code=...&state=...', desc: 'Go memvalidasi state cookie, menukar authorization code menjadi access_token + refresh_token + profil userinfo.', from: 'go', to: 'google', wires: ['fw-go-google'], packet: 'fw-go-google' },
+          { title: '4. Enkripsi AES-256-GCM & Upsert DB', route: 'Go Backend → PostgreSQL (users)', endpoint: 'auth.EncryptSecret("enc:v1:...") + UPSERT', desc: 'Token Google dienkripsi sebelum masuk PostgreSQL. custom_avatar_url milik user tidak ditimpa foto Google.', from: 'go', to: 'db', wires: ['fw-go-db'], packet: 'fw-go-db' },
+          { title: '5. Set Cookie JWT & Ambil Playlist YouTube', route: 'Go Backend ↔ YouTube Data API v3', endpoint: 'GET /api/google/youtube/playlists & /liked', desc: 'Cookie JWT HttpOnly diterbitkan. Saat buka /playlists atau /history, Go mendekripsi token (auto-refresh bila kedaluwarsa) dan mengambil playlist pribadi YouTube.', from: 'go', to: 'google', wires: ['fw-go-google', 'fw-next-go', 'fw-u1-next'], packet: 'fw-go-google' }
+        ]
+      },
+      innertube: {
+        steps: [
+          { title: '1. SSR Beranda / Pencarian', route: 'Browser → Next.js SSR → Go YouTubeHandler', endpoint: 'GET /api/songs · /api/genres · /api/youtube/search', desc: 'Next.js SSR meneruskan cookie sesi ke Go Backend (fetchGoApi) untuk memuat trending charts, genre, atau query pencarian user.', from: 'u1', to: 'go', wires: ['fw-u1-next', 'fw-next-go'], packet: 'fw-next-go' },
+          { title: '2. Query InnerTube API (WEB_REMIX)', route: 'Go Backend ↔ YouTube Music InnerTube', endpoint: 'POST music.youtube.com/youtubei/v1/browse | search | next', desc: 'Jika cache TTL (10m charts / 15m genres) miss atau pencarian live, Go memanggil InnerTube API lalu mengekstrak metadata JSON ringan (~1 KB).', from: 'go', to: 'yt', wires: ['fw-go-yt'], packet: 'fw-go-yt' },
+          { title: '3. Kirim Metadata JSON ke PlayerProvider', route: 'Go Backend → Next.js → Browser User A', endpoint: '{ id: "yt:<videoId>", title, artist, durationSeconds }', desc: 'Server hanya mengirim teks metadata (~1 KB), BUKAN file audio. Daftar hasil muncul dengan animasi staggered spring.', from: 'go', to: 'u1', wires: ['fw-next-go', 'fw-u1-next'], packet: 'fw-u1-next', rev: true },
+          { title: '4. Stream Audio Langsung ke YouTube CDN', route: 'Hidden YT IFrame ↔ YouTube Media CDN', endpoint: 'ytPlayer.loadVideoById(videoId) → Opus 160k', desc: 'Browser memutar audio Opus & memuat cover (i.ytimg.com) langsung dari YouTube CDN — 0 KB bandwidth audio di server Railway!', from: 'iframe', to: 'yt', wires: ['fw-u1-iframe', 'fw-iframe-yt'], packet: 'fw-iframe-yt' }
+        ]
+      },
+      party: {
+        steps: [
+          { title: '1. Host Membuat Party (6 Karakter)', route: 'Browser User A → Next.js → Go REST API', endpoint: 'POST /api/parties → { code, token, party }', desc: 'Go membuat Party in-memory, melampirkan displayName & avatarUrl Host, dan mengembalikan kode 6 karakter + token anggota.', from: 'u1', to: 'go', wires: ['fw-u1-next', 'fw-next-go'], packet: 'fw-next-go' },
+          { title: '2. Upgrade WebSocket & Welcome Snapshot', route: 'User A & User B ↔ Go PartyStore & Hub', endpoint: 'WS /ws/parties/{code} (Subprotocol: soniccloud.v1)', desc: 'Host dan Anggota membuka WebSocket. Hub mengirim frame "welcome" berisi state lagu, antrean, profil anggota, dan riwayat chat.', from: 'u1', to: 'ws', wires: ['fw-u1-ws', 'fw-ws-u2'], packet: 'fw-u1-ws' },
+          { title: '3. Kalibrasi Jam NTP & Anchor Play (+350ms)', route: 'Host → PartyHub → Broadcast Anggota', endpoint: 'playhead = positionMs + (serverNow - anchorMs)', desc: 'ClockTracker menyamakan jam via /api/time & ping/pong 15 detik. Saat Host Play, server memberi lead time +350ms agar semua perangkat mulai serempak (drift tolerance 0.55s).', from: 'ws', to: 'u2', wires: ['fw-u1-ws', 'fw-ws-u2'], packet: 'fw-ws-u2' },
+          { title: '4. Vote Antrean ("Vote Terbanyak Naik")', route: 'User B → PartyStore → Broadcast "queue"', endpoint: 'Frame "control" { action: "queueVote", index, songId }', desc: 'Anggota menekan ↑ di panel kanan. Server men-toggle vote dan melakukan sort stabil pada antrean berikutnya berdasarkan vote terbanyak.', from: 'ws', to: 'u2', wires: ['fw-ws-u2'], packet: 'fw-ws-u2' },
+          { title: '5. Obrolan Langsung (ChatBudget Terisolasi)', route: 'User A/B → PartyHub → Broadcast "chat"', endpoint: 'Frame "chat" { message } (4/s ChatBudget)', desc: 'Pesan chat memakai ChatBudget terpisah dari ControlBudget agar spam chat tidak pernah menghambat tombol play/pause.', from: 'u1', to: 'ws', wires: ['fw-u1-ws', 'fw-ws-u2'], packet: 'fw-u1-ws' }
+        ]
+      },
+      lyrics: {
+        steps: [
+          { title: '1. Catat Riwayat Putar (≥ 3 Detik)', route: 'Browser User A → Go Backend → PostgreSQL', endpoint: 'POST /api/history', desc: 'Setelah lagu diputar minimal 3 detik, PlayerProvider mencatat videoId & metadata ke tabel listening_history untuk halaman /history dan rekomendasi.', from: 'go', to: 'db', wires: ['fw-u1-next', 'fw-next-go', 'fw-go-db'], packet: 'fw-go-db' },
+          { title: '2. Buka Layar Penuh (FLIP Morph) & Minta Lirik', route: 'Browser User A → Next.js → Go LyricsHandler', endpoint: 'GET /api/lyrics?title=...&artist=...&duration=...', desc: 'Overlay layar penuh mekar dari posisi mini player atau kartu tengah /party. Go membersihkan noise judul seperti "(Official Video)".', from: 'u1', to: 'go', wires: ['fw-u1-next', 'fw-next-go'], packet: 'fw-next-go' },
+          { title: '3. Ambil Lirik Ber-Timestamp dari LRCLIB', route: 'Go LyricsHandler ↔ LRCLIB API', endpoint: 'ParseLRC([mm:ss.xx]) → Synced LyricLine[]', desc: 'Go mengkueri LRCLIB, mem-parsing format LRC menjadi array milidetik, lalu UI menggulir baris lirik otomatis mengikuti currentTime.', from: 'go', to: 'lrc', wires: ['fw-go-lrc'], packet: 'fw-go-lrc' },
+          { title: '4. Lagu Selesai → Radio Autoplay InnerTube', route: 'PlayerProvider → Go → InnerTube /next', endpoint: 'GET /api/youtube/radio?videoId=... (RDAMVM)', desc: 'Jika antrean habis dan Radio Autoplay aktif, Go mengambil lagu terkait dari InnerTube /next sehingga pemutaran berlanjut otomatis.', from: 'go', to: 'yt', wires: ['fw-go-yt'], packet: 'fw-go-yt' }
+        ]
+      },
+      avatar: {
+        steps: [
+          { title: '1. Crop Persegi 256×256 di Browser', route: 'Browser User A (ProfileEditor + Canvas)', endpoint: 'cropAndResizeToDataURL(file, 256) → JPEG ~25 KB', desc: 'Gambar JPG/PNG/WebP yang dipilih user di /profile langsung dipotong persegi dan dikompresi via HTML5 Canvas sebelum diunggah.', from: 'u1', to: 'u1', wires: [], packet: null },
+          { title: '2. Validasi Anti-XSS di Go AuthHandler', route: 'Browser → Next.js Proxy → Go Backend', endpoint: 'PATCH /api/profile (Max 512 KB, Tolak SVG/Script)', desc: 'Go memastikan format aman (JPEG/PNG/WebP atau URL http/https) dan ukuran data URI maksimal 350 KB.', from: 'u1', to: 'go', wires: ['fw-u1-next', 'fw-next-go'], packet: 'fw-next-go' },
+          { title: '3. Simpan di custom_avatar_url Terpisah', route: 'Go Backend → PostgreSQL (tabel users)', endpoint: 'UPDATE users SET custom_avatar_url = $3', desc: 'Disimpan terpisah dari google_avatar_url agar login ulang Google tidak menimpa foto kustom user.', from: 'go', to: 'db', wires: ['fw-go-db'], packet: 'fw-go-db' },
+          { title: '4. Sajikan Biner Ringan via Endpoint Immutable', route: 'Go Avatar Endpoint → Browser (Topbar/Sidebar/Party)', endpoint: 'GET /api/avatars/{id}?v={epoch} (Cache 1 Tahun)', desc: 'ResolveUser hanya mengirim URL pendek (~55 byte), bukan 350 KB base64 di setiap request. Foto langsung muncul di Topbar, Sidebar, dan anggota Party.', from: 'go', to: 'u1', wires: ['fw-next-go', 'fw-u1-next'], packet: 'fw-u1-next', rev: true }
+        ]
+      }
+    };
+
+    const flowSvg = document.getElementById('flowSvg');
+    const flowPacket = document.getElementById('flowPacket');
+    const stepBadge = document.getElementById('stepBadge');
+    const stepDots = document.getElementById('stepDots');
+    const stepTitle = document.getElementById('stepTitle');
+    const stepRoute = document.getElementById('stepRoute');
+    const stepEndpoint = document.getElementById('stepEndpoint');
+    const stepDesc = document.getElementById('stepDesc');
+    const prevStepBtn = document.getElementById('prevStepBtn');
+    const nextStepBtn = document.getElementById('nextStepBtn');
+    const autoPlayBtn = document.getElementById('autoPlayBtn');
+
+    let currentScenario = 'oauth';
+    let currentStep = 0;
+    let flowAnimId = 0;
+    let autoTimer = null;
+
+    function runFlowPacket(pathId, reverse) {
+      cancelAnimationFrame(flowAnimId);
+      if (!pathId) { flowPacket.classList.remove('is-visible'); return; }
+      const path = document.getElementById(pathId);
+      if (!path) return;
+      const len = path.getTotalLength();
+      flowPacket.style.fill = 'var(--accent)';
+      flowPacket.classList.add('is-visible');
+      const start = performance.now();
+      function loop(now) {
+        const t = ((now - start) % 1050) / 1050;
+        const pt = path.getPointAtLength(reverse ? len * (1 - t) : len * t);
+        flowPacket.setAttribute('cx', pt.x);
+        flowPacket.setAttribute('cy', pt.y);
+        flowAnimId = requestAnimationFrame(loop);
+      }
+      flowAnimId = requestAnimationFrame(loop);
+    }
+
+    function renderFlowStep() {
+      const sc = SCENARIOS[currentScenario];
+      const st = sc.steps[currentStep];
+      stepBadge.textContent = `LANGKAH ${currentStep + 1} / ${sc.steps.length}`;
+      stepTitle.textContent = st.title;
+      stepRoute.textContent = st.route;
+      stepEndpoint.textContent = st.endpoint;
+      stepDesc.textContent = st.desc;
+      prevStepBtn.disabled = currentStep === 0;
+      nextStepBtn.disabled = currentStep === sc.steps.length - 1;
+
+      stepDots.innerHTML = '';
+      sc.steps.forEach((_, idx) => {
+        const b = document.createElement('button');
+        b.className = 'step-chip' + (idx === currentStep ? ' active' : idx < currentStep ? ' done' : '');
+        b.textContent = String(idx + 1);
+        b.title = sc.steps[idx].title;
+        b.addEventListener('click', () => { stopAutoPlay(); currentStep = idx; renderFlowStep(); });
+        stepDots.appendChild(b);
+      });
+
+      flowSvg.querySelectorAll('.arch-node').forEach(n => {
+        const id = n.dataset.fnode;
+        const isSrc = id === st.from;
+        const isDst = id === st.to && st.to !== st.from;
+        n.classList.toggle('is-source', isSrc);
+        n.classList.toggle('is-target', isDst);
+        n.classList.toggle('is-dim', !isSrc && !isDst);
+      });
+      flowSvg.querySelectorAll('.wire').forEach(w => {
+        const act = st.wires.includes(w.id);
+        w.classList.toggle('is-active', act);
+        w.classList.toggle('is-dim', !act);
+        w.setAttribute('marker-end', act ? 'url(#fArrowAct)' : 'url(#fArrow)');
+      });
+      runFlowPacket(st.packet, Boolean(st.rev));
+    }
+
+    function stopAutoPlay() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      autoPlayBtn.classList.remove('is-on');
+      autoPlayBtn.textContent = '▶ Auto';
+    }
+
+    document.querySelectorAll('#scenarioTabs .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopAutoPlay();
+        currentScenario = btn.dataset.sc;
+        currentStep = 0;
+        document.querySelectorAll('#scenarioTabs .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderFlowStep();
+      });
+    });
+
+    prevStepBtn.addEventListener('click', () => { stopAutoPlay(); if (currentStep > 0) { currentStep--; renderFlowStep(); } });
+    nextStepBtn.addEventListener('click', () => { stopAutoPlay(); if (currentStep < SCENARIOS[currentScenario].steps.length - 1) { currentStep++; renderFlowStep(); } });
+    autoPlayBtn.addEventListener('click', () => {
+      if (autoTimer) { stopAutoPlay(); return; }
+      autoPlayBtn.classList.add('is-on');
+      autoPlayBtn.textContent = '⏸ Stop';
+      autoTimer = setInterval(() => {
+        const max = SCENARIOS[currentScenario].steps.length - 1;
+        currentStep = currentStep < max ? currentStep + 1 : 0;
+        renderFlowStep();
+      }, 2800);
+    });
+
+    flowSvg.querySelectorAll('.arch-node').forEach(node => {
+      node.addEventListener('click', () => {
+        const id = node.dataset.fnode;
+        const idx = SCENARIOS[currentScenario].steps.findIndex(s => s.from === id || s.to === id);
+        if (idx >= 0) { stopAutoPlay(); currentStep = idx; renderFlowStep(); }
+      });
+    });
+
+    /* ======================== SLIDE 5: INTERACTIVE ERD ======================== */
+    const ERD_INFO = {
+      users: {
+        badge: 'TABEL: USERS',
+        title: 'Identitas, Foto Kustom & Enkripsi Token',
+        desc: 'Menyimpan akun email/password dan akun Google secara terpadu dalam satu tabel dengan keamanan berlapis.',
+        box1Title: 'Keamanan Kriptografi',
+        box1: '• Password: <strong>Argon2id</strong> (akun Google memakai sentinel <span class="mono">!google-oauth!</span>).<br/>• Token Google: <strong>AES-256-GCM</strong> (<span class="mono">enc:v1:</span>).<br/>• Anti-Duplikat: <em>Partial unique index</em> pada <span class="mono">google_sub</span>.',
+        box2Title: 'Optimasi Avatar',
+        box2: '<span class="mono">custom_avatar_url</span> dipisah dari <span class="mono">google_avatar_url</span> dan dilayani lewat <span class="mono">GET /api/avatars/{id}</span> dengan cache immutable.'
+      },
+      playlists: {
+        badge: 'TABEL: PLAYLISTS',
+        title: 'Koleksi Playlist Pribadi & Publik SonicCloud',
+        desc: 'Menyimpan metadata playlist buatan user (nama, deskripsi, visibilitas is_public) yang berelasi 1:N dengan users (ON DELETE CASCADE).',
+        box1Title: 'Integrasi Rekomendasi',
+        box1: 'Playlist dengan <span class="mono">is_public = true</span> otomatis dapat muncul pada bagian Rekomendasi Playlist di Beranda &amp; halaman Playlist.',
+        box2Title: 'Playlist YouTube',
+        box2: 'Playlist YouTube dari akun Google tidak diduplikasi ke tabel ini; langsung dibaca live via YouTube Data API v3.'
+      },
+      playlist_songs: {
+        badge: 'TABEL: PLAYLIST_SONGS',
+        title: 'Daftar Lagu dalam Playlist SonicCloud',
+        desc: 'Menyimpan referensi videoId YouTube + snapshot metadata (judul, artis, durasi, thumbnail, genre) dengan urutan unik per playlist.',
+        box1Title: 'Primary Key & Constraint',
+        box1: 'Composite PK <span class="mono">(playlist_id, video_id)</span> mencegah lagu duplikat di playlist yang sama, plus <span class="mono">UNIQUE(playlist_id, position)</span>.',
+        box2Title: 'Ringan & Cepat',
+        box2: 'Cukup menyimpan ID video 11 karakter tanpa menyimpan file audio fisik.'
+      },
+      favorites: {
+        badge: 'TABEL: FAVORITES',
+        title: 'Daftar Lagu Favorit Pengguna',
+        desc: 'Menyimpan lagu yang disukai user di SonicCloud menggunakan composite primary key (user_id, video_id).',
+        box1Title: 'Sinkronisasi Real-Time',
+        box1: 'Dibaca saat membuka Beranda, Pencarian, halaman /favorites, serta di-hydrate otomatis pada tombol ♥ Kartu Player Tengah di /party.',
+        box2Title: 'Endpoint',
+        box2: '<span class="mono">GET /api/favorites</span>, <span class="mono">POST /api/favorites/{songId}</span>, <span class="mono">DELETE /api/favorites/{songId}</span>.'
+      },
+      listening_history: {
+        badge: 'TABEL: LISTENING_HISTORY',
+        title: 'Riwayat Pemutaran Akun',
+        desc: 'Mencatat setiap lagu yang diputar minimal 3 detik oleh pengguna yang login, terindeks berdasarkan (user_id, listened_at).',
+        box1Title: 'Manfaat Ganda',
+        box1: 'Ditampilkan pada halaman <span class="mono">/history</span> (berdampingan dengan Lagu Disukai YouTube) sekaligus menjadi bahan rekomendasi personal.',
+        box2Title: 'Alasan Teknis',
+        box2: 'Karena Google menutup API watch-history pribadi YouTube untuk pihak ketiga, riwayat SonicCloud dicatat mandiri per akun di tabel ini.'
+      },
+      no_songs: {
+        badge: 'DESAIN CLOUD-NATIVE',
+        title: 'Mengapa Tanpa Tabel songs & genres?',
+        desc: 'Katalog musik dunia berubah setiap hari dan ukuran file audio sangat besar. SonicCloud memanfaatkan YouTube Music InnerTube API sebagai sumber katalog live.',
+        box1Title: 'Dampak Arsitektur',
+        box1: 'Tidak perlu S3 bucket audio, tidak perlu proses upload/transcoding MP3, dan jutaan lagu langsung tersedia melalui <span class="mono">videoId</span>.',
+        box2Title: 'Zero Audio Bandwidth',
+        box2: 'Audio mengalir langsung dari YouTube Media CDN ke Hidden YT IFrame di browser klien.'
+      }
+    };
+
+    const erdSvg = document.getElementById('erdSvg');
+    const erdInspector = document.getElementById('erdInspector');
+
+    erdSvg.querySelectorAll('.arch-node').forEach(n => {
+      n.addEventListener('click', () => {
+        const key = n.dataset.erd;
+        const info = ERD_INFO[key];
+        if (!info) return;
+        erdSvg.querySelectorAll('.arch-node').forEach(x => {
+          x.classList.toggle('is-selected', x.dataset.erd === key);
+        });
+        erdInspector.innerHTML = `
+          <span class="badge blue">${info.badge}</span>
+          <h3>${info.title}</h3>
+          <p>${info.desc}</p>
+          <div class="inspector-box"><strong>${info.box1Title}</strong>${info.box1}</div>
+          <div class="inspector-box"><strong>${info.box2Title}</strong>${info.box2}</div>
+        `;
+      });
+    });
+
+    goToSlide(0);
+  </script>
+</body>
+</html>

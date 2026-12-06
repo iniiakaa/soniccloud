@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
+import Link from "next/link";
 import { Play, Plus, Search } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 
 type YTResult = {
   videoId: string;
@@ -121,7 +122,16 @@ export function YouTubeSearch({
                   <div className="min-w-0">
                     <b className="block truncate">{item.title}</b>
                     <span className="text-xs text-muted">
-                      {item.artist}
+                      {(() => {
+                        const href = getArtistHref(item.artist);
+                        return href ? (
+                          <Link href={href} className="hover:text-[var(--key-color)] hover:underline">
+                            {item.artist}
+                          </Link>
+                        ) : (
+                          item.artist
+                        );
+                      })()}
                       {item.durationSeconds > 0 ? ` · ${formatDuration(item.durationSeconds)}` : ""}
                     </span>
                   </div>

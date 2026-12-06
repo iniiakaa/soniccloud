@@ -19,7 +19,7 @@ import { usePlayer } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
 import { FullScreenPlayer } from "@/components/full-screen-player";
 import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 
 export function AudioPlayer() {
   const {
@@ -184,7 +184,20 @@ export function AudioPlayer() {
                 {current ? current.title : `Party ${party?.code}`}
               </button>
               <div className="truncate lcd-artist">
-                {current ? current.artist : "Belum ada lagu diputar"}
+                {current ? (
+                  (() => {
+                    const href = getArtistHref(current.artist);
+                    return href ? (
+                      <Link href={href} className="hover:underline" title={`Lihat profil ${current.artist}`}>
+                        {current.artist}
+                      </Link>
+                    ) : (
+                      current.artist
+                    );
+                  })()
+                ) : (
+                  "Belum ada lagu diputar"
+                )}
               </div>
             </div>
             <div className="lcd-scrubber">

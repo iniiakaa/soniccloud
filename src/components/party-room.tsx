@@ -22,7 +22,7 @@ import {
 import { usePlayer, type Track } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
 import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, getArtistHref } from "@/lib/format";
 import type { PartyPreview } from "@/lib/party/types";
 
 type CatalogSong = {
@@ -431,7 +431,20 @@ export function PartyRoom({
                 {current ? current.title : "Belum ada lagu diputar"}
               </h2>
               <p className="text-sm font-semibold text-[var(--key-color)] truncate mt-0.5">
-                {current ? current.artist : "Pilih saran lagu di bawah atau cari dari YouTube Music"}
+                {current ? (
+                  (() => {
+                    const href = getArtistHref(current.artist);
+                    return href ? (
+                      <Link href={href} className="hover:underline" title={`Lihat profil & rilisan ${current.artist}`}>
+                        {current.artist}
+                      </Link>
+                    ) : (
+                      current.artist
+                    );
+                  })()
+                ) : (
+                  "Pilih saran lagu di bawah atau cari dari YouTube Music"
+                )}
               </p>
             </div>
 

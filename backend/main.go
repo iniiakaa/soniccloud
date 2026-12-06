@@ -98,6 +98,8 @@ func main() {
 	mux.HandleFunc("GET /api/recommendations", recommendationHandler.Get)
 	mux.HandleFunc("GET /api/youtube/search", youtubeHandler.Search)
 	mux.HandleFunc("GET /api/youtube/radio", youtubeHandler.RadioNext)
+	mux.HandleFunc("GET /api/youtube/artist", youtubeHandler.ArtistProfile)
+	mux.HandleFunc("GET /api/youtube/release", youtubeHandler.ReleaseTracks)
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
 
 	// Playlists
