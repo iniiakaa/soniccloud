@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -201,17 +202,28 @@ export function AudioPlayer() {
               </div>
             </div>
             <div className="lcd-scrubber">
-              <span>{formatDuration(currentTime)}</span>
-              <input
-                aria-label="Posisi lagu"
-                type="range"
-                min={0}
-                max={Math.max(duration || current?.durationSeconds || 1, 1)}
-                value={Math.min(currentTime, duration || current?.durationSeconds || 0)}
-                onChange={(e) => seek(Number(e.target.value))}
-                disabled={!current}
-              />
-              <span>{formatDuration(duration || current?.durationSeconds || 0)}</span>
+              <span className="lcd-time">{formatDuration(currentTime)}</span>
+              {(() => {
+                const maxDur = Math.max(duration || current?.durationSeconds || 1, 1);
+                const val = Math.min(currentTime, duration || current?.durationSeconds || 0);
+                const pct = Math.max(0, Math.min(100, (val / maxDur) * 100));
+                return (
+                  <input
+                    aria-label="Posisi lagu"
+                    type="range"
+                    min={0}
+                    max={maxDur}
+                    step={0.1}
+                    value={val}
+                    onChange={(e) => seek(Number(e.target.value))}
+                    disabled={!current}
+                    style={{ "--scrubber-pct": `${pct}%` } as CSSProperties}
+                  />
+                );
+              })()}
+              <span className="lcd-time lcd-time-end">
+                {formatDuration(duration || current?.durationSeconds || 0)}
+              </span>
             </div>
           </div>
 
@@ -266,7 +278,8 @@ export function AudioPlayer() {
                 step={0.02}
                 value={volume}
                 onChange={(e) => setVolume(Number(e.target.value))}
-                className="w-16 accent-[#d99352] cursor-pointer"
+                className="lcd-volume-range"
+                style={{ "--scrubber-pct": `${Math.round(volume * 100)}%` } as CSSProperties}
               />
             </div>
           </div>
