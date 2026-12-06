@@ -80,7 +80,7 @@ async function SearchCatalogContent({
       <div className="flex flex-wrap gap-2 mb-6">
         <Link
           href="/search"
-          className={`button button-small ${!genreId && !genreName ? "button-primary" : "button-outline"}`}
+          className={`genre-chip ${!genreId && !genreName ? "is-active" : ""}`}
         >
           Semua / Trending
         </Link>
@@ -90,7 +90,7 @@ async function SearchCatalogContent({
             <Link
               key={genre.id}
               href={`/search?genreId=${encodeURIComponent(genre.id)}&genre=${encodeURIComponent(genre.name)}`}
-              className={`button button-small ${isSelected ? "button-primary" : "button-outline"}`}
+              className={`genre-chip ${isSelected ? "is-active" : ""}`}
             >
               <Music2 size={13} />
               {genre.name}

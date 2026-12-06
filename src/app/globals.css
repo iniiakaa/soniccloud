@@ -649,6 +649,40 @@ button {
   font-size: 12px;
 }
 
+.genre-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--neu-border);
+  background: var(--neu-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--neu-shadow-sm);
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.genre-chip:hover {
+  background: var(--quaternary);
+  color: var(--text-heading);
+  border-color: var(--key-tint-border);
+}
+
+.genre-chip.is-active {
+  background: var(--key-bg);
+  color: var(--key-fg);
+  border-color: transparent;
+}
+
+.genre-chip.is-active:hover {
+  background: var(--key-bg-hover);
+  color: var(--key-fg);
+}
+
 .w-full {
   width: 100%;
 }
@@ -671,15 +705,14 @@ button {
   background: var(--neu-surface);
   box-shadow: var(--neu-shadow-raised);
   transition:
-    transform 0.36s var(--ease-spring),
-    box-shadow 0.28s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
     background 0.2s ease;
 }
 
 .song-card:hover {
-  transform: translateY(-4px) scale(1.012);
   background: var(--neu-surface-hover);
-  box-shadow: var(--neu-shadow-float);
+  border-color: var(--key-tint-border);
 }
 
 .cover-button {

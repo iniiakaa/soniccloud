@@ -72,7 +72,7 @@ async function HomeCatalogContent() {
           <Link
             key={genre.id}
             href={`/search?genreId=${encodeURIComponent(genre.id)}&genre=${encodeURIComponent(genre.name)}`}
-            className="button button-outline button-small"
+            className="genre-chip"
           >
             <Music2 size={13} />
             {genre.name}
