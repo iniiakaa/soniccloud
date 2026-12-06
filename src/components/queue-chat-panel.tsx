@@ -11,6 +11,7 @@ import {
   Disc3,
   ListMusic,
   ListPlus,
+  LogIn,
   MessageCircle,
   Play,
   Plus,
@@ -66,7 +67,7 @@ export function RightPanelToggle() {
   );
 }
 
-export function QueueChatPanel() {
+export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const {
@@ -574,138 +575,161 @@ export function QueueChatPanel() {
               </div>
 
               <div className="right-panel-body space-y-2.5">
-                {!canControl && (
-                  <p className="text-[11px] text-muted px-1">
-                    Mode Khusus Host aktif — hanya host yang bisa menambah antrean.
-                  </p>
-                )}
-
-                {aiError && <p className="form-error px-1">{aiError}</p>}
-
-                {aiBusy && (
-                  <div className="space-y-2 pt-1">
-                    <div className="search-skeleton-row" />
-                    <div className="search-skeleton-row" />
-                    <div className="search-skeleton-row" />
-                  </div>
-                )}
-
-                {!aiBusy && aiResult && (
-                  <div className="space-y-2">
-                    <div
-                      className={`ai-reply-box ${aiResult.intent === "out_of_scope" ? "is-guard" : ""}`}
-                    >
-                      <p className="text-[12px] leading-snug text-[var(--text-primary)]">
-                        {aiResult.reply}
-                      </p>
-                      {aiResult.intent === "recommend_music" &&
-                        aiResult.tracks.length > 0 &&
-                        canControl && (
-                          <button
-                            type="button"
-                            className="button button-primary button-small w-full mt-2"
-                            disabled={aiAddedAll}
-                            onClick={handleAIAddAll}
-                          >
-                            {aiAddedAll ? <Check size={13} /> : <ListPlus size={13} />}
-                            <span>
-                              {aiAddedAll
-                                ? "Masuk Antrean"
-                                : `Tambah Semua (${aiResult.tracks.length})`}
-                            </span>
-                          </button>
-                        )}
-                    </div>
-
-                    {aiResult.intent === "recommend_music" && aiResult.tracks.length > 0 && (
-                      <div className="space-y-1.5">
-                        {aiResult.tracks.map((item) => {
-                          const isAdded = Boolean(aiAddedIds[item.videoId]);
-                          const track = aiTrackToPlayerTrack(item, aiAddedByLabel);
-                          return (
-                            <div key={item.videoId} className="queue-item-card">
-                              <button
-                                type="button"
-                                className="queue-item-main"
-                                disabled={!canControl}
-                                onClick={() => play(track)}
-                                title={canControl ? `Putar ${item.title}` : item.title}
-                              >
-                                <div className="queue-item-cover">
-                                  {item.thumbnailUrl ? (
-                                    <img
-                                      src={item.thumbnailUrl}
-                                      alt={item.title}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <Disc3 size={15} strokeWidth={1.7} />
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1 text-left">
-                                  <b className="block truncate text-[12px]">{item.title}</b>
-                                  <span className="block truncate text-[10.5px] text-muted">
-                                    {item.artist}
-                                  </span>
-                                </div>
-                              </button>
-                              <div className="queue-item-actions">
-                                <button
-                                  type="button"
-                                  className="queue-mini-btn"
-                                  disabled={!canControl}
-                                  title="Putar"
-                                  onClick={() => play(track)}
-                                >
-                                  <Play size={11} fill="currentColor" strokeWidth={0} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="queue-mini-btn"
-                                  disabled={!canControl || isAdded}
-                                  title={isAdded ? "Ditambahkan" : "Tambah ke antrean"}
-                                  onClick={() => handleAIAddSingle(item)}
-                                >
-                                  {isAdded ? <Check size={12} /> : <Plus size={12} />}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {!aiBusy && !aiResult && !aiError && (
+                {!isAuthenticated ? (
                   <div className="right-panel-empty">
                     <Sparkles size={24} strokeWidth={1.6} className="text-muted opacity-70" />
                     <p className="font-semibold text-[13px]">AI Musik</p>
                     <p className="text-xs text-muted">
-                      Tulis mood atau genre untuk menambah lagu ke antrean.
+                      Masuk akun SonicCloud untuk menambah lagu dengan AI.
                     </p>
                   </div>
+                ) : (
+                  <>
+                    {!canControl && (
+                      <p className="text-[11px] text-muted px-1">
+                        Mode Khusus Host aktif — hanya host yang bisa menambah antrean.
+                      </p>
+                    )}
+
+                    {aiError && <p className="form-error px-1">{aiError}</p>}
+
+                    {aiBusy && (
+                      <div className="space-y-2 pt-1">
+                        <div className="search-skeleton-row" />
+                        <div className="search-skeleton-row" />
+                        <div className="search-skeleton-row" />
+                      </div>
+                    )}
+
+                    {!aiBusy && aiResult && (
+                      <div className="space-y-2">
+                        <div
+                          className={`ai-reply-box ${aiResult.intent === "out_of_scope" ? "is-guard" : ""}`}
+                        >
+                          <p className="text-[12px] leading-snug text-[var(--text-primary)]">
+                            {aiResult.reply}
+                          </p>
+                          {aiResult.intent === "recommend_music" &&
+                            aiResult.tracks.length > 0 &&
+                            canControl && (
+                              <button
+                                type="button"
+                                className="button button-primary button-small w-full mt-2"
+                                disabled={aiAddedAll}
+                                onClick={handleAIAddAll}
+                              >
+                                {aiAddedAll ? <Check size={13} /> : <ListPlus size={13} />}
+                                <span>
+                                  {aiAddedAll
+                                    ? "Masuk Antrean"
+                                    : `Tambah Semua (${aiResult.tracks.length})`}
+                                </span>
+                              </button>
+                            )}
+                        </div>
+
+                        {aiResult.intent === "recommend_music" && aiResult.tracks.length > 0 && (
+                          <div className="space-y-1.5">
+                            {aiResult.tracks.map((item) => {
+                              const isAdded = Boolean(aiAddedIds[item.videoId]);
+                              const track = aiTrackToPlayerTrack(item, aiAddedByLabel);
+                              return (
+                                <div key={item.videoId} className="queue-item-card">
+                                  <button
+                                    type="button"
+                                    className="queue-item-main"
+                                    disabled={!canControl}
+                                    onClick={() => play(track)}
+                                    title={canControl ? `Putar ${item.title}` : item.title}
+                                  >
+                                    <div className="queue-item-cover">
+                                      {item.thumbnailUrl ? (
+                                        <img
+                                          src={item.thumbnailUrl}
+                                          alt={item.title}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        <Disc3 size={15} strokeWidth={1.7} />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 flex-1 text-left">
+                                      <b className="block truncate text-[12px]">{item.title}</b>
+                                      <span className="block truncate text-[10.5px] text-muted">
+                                        {item.artist}
+                                      </span>
+                                    </div>
+                                  </button>
+                                  <div className="queue-item-actions">
+                                    <button
+                                      type="button"
+                                      className="queue-mini-btn"
+                                      disabled={!canControl}
+                                      title="Putar"
+                                      onClick={() => play(track)}
+                                    >
+                                      <Play size={11} fill="currentColor" strokeWidth={0} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="queue-mini-btn"
+                                      disabled={!canControl || isAdded}
+                                      title={isAdded ? "Ditambahkan" : "Tambah ke antrean"}
+                                      onClick={() => handleAIAddSingle(item)}
+                                    >
+                                      {isAdded ? <Check size={12} /> : <Plus size={12} />}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {!aiBusy && !aiResult && !aiError && (
+                      <div className="right-panel-empty">
+                        <Sparkles size={24} strokeWidth={1.6} className="text-muted opacity-70" />
+                        <p className="font-semibold text-[13px]">AI Musik</p>
+                        <p className="text-xs text-muted">
+                          Tulis mood atau genre untuk menambah lagu ke antrean.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
               <div className="right-panel-foot">
-                <form className="flex items-center gap-2" onSubmit={handleSubmitAI}>
-                  <input
-                    value={aiInput}
-                    onChange={(e) => setAiInput(e.target.value)}
-                    placeholder="Tulis mood lagu..."
-                    maxLength={220}
-                    className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="button button-primary button-small"
-                    disabled={aiBusy || !aiInput.trim()}
-                    aria-label="Kirim ke AI"
+                {isAuthenticated ? (
+                  <form className="flex items-center gap-2" onSubmit={handleSubmitAI}>
+                    <input
+                      value={aiInput}
+                      onChange={(e) => setAiInput(e.target.value)}
+                      placeholder="Tulis mood lagu..."
+                      maxLength={220}
+                      className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="button button-primary button-small"
+                      disabled={aiBusy || !aiInput.trim()}
+                      aria-label="Kirim ke AI"
+                    >
+                      <Sparkles size={13} strokeWidth={2} />
+                    </button>
+                  </form>
+                ) : (
+                  <Link
+                    href="/login"
+                    className="button button-primary w-full"
+                    onClick={() => setDrawerOpen(false)}
                   >
-                    <Sparkles size={13} strokeWidth={2} />
-                  </button>
-                </form>
+                    <LogIn size={15} strokeWidth={2} />
+                    <span>Masuk untuk Pakai AI</span>
+                  </Link>
+                )}
               </div>
             </div>
           </div>

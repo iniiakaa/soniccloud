@@ -89,7 +89,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <div className="bottom-spacer" />
       </main>
       <AudioPlayer />
-      <QueueChatPanel />
+      <QueueChatPanel isAuthenticated={Boolean(user)} />
     </div>
   );
 }

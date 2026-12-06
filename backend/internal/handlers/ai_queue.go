@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"soniccloud/backend/internal/auth"
 	"soniccloud/backend/internal/config"
 	"soniccloud/backend/internal/httpx"
 )
@@ -144,8 +145,11 @@ func (h *AIQueueHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Rate limit per client IP (6 requests / minute)
+	// Rate limit per authenticated user (fallback to IP in unit tests)
 	key := clientIP(r, h.cfg.JamTrustProxy)
+	if u := auth.CurrentUser(r.Context()); u != nil && u.ID != "" {
+		key = "user:" + u.ID
+	}
 	if !h.allowRate(key, time.Now()) {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak permintaan ke AI DJ. Tunggu sebentar ya.")
 		return

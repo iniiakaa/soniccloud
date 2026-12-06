@@ -105,7 +105,7 @@ func main() {
 
 	// Sonic AI DJ (Google AI Studio / Gemini + InnerTube Resolver)
 	mux.HandleFunc("GET /api/ai/status", aiQueueHandler.Status)
-	mux.HandleFunc("POST /api/ai/queue-suggest", aiQueueHandler.Suggest)
+	mux.HandleFunc("POST /api/ai/queue-suggest", authSvc.RequireUser(aiQueueHandler.Suggest))
 
 	// Playlists
 	mux.HandleFunc("GET /api/playlists", authSvc.RequireUser(playlistHandler.List))
