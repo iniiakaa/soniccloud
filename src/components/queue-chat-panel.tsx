@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -105,7 +105,7 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
   const [aiAddedAll, setAiAddedAll] = useState(false);
 
   const prevChatLenRef = useRef(0);
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onToggle = () => setDrawerOpen((prev) => !prev);
@@ -121,7 +121,10 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
     prevChatLenRef.current = partyChat.length;
     if (tab === "chat") {
       Promise.resolve().then(() => setUnreadChat(0));
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      const el = chatBodyRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
     }
   }, [partyChat.length, tab]);
 
@@ -130,7 +133,6 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
   const isHost = Boolean(partyMember?.isHost);
   const canControl = !party || isHost || !party.hostOnlyControl;
   const onlineCount = party ? party.members.filter((m) => m.connected).length : 0;
-  const tabIndex = tab === "queue" ? 0 : tab === "chat" ? 1 : 2;
   const aiAddedByLabel = partyMember?.displayName ? `AI · ${partyMember.displayName}` : "AI";
 
   function handleAddTrackAction() {
@@ -244,11 +246,7 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
         aria-label="Panel Antrean, Obrolan, dan AI"
       >
         <div className="right-panel-head">
-          <div
-            className="right-panel-tabs"
-            role="tablist"
-            style={{ "--tab-index": tabIndex } as CSSProperties}
-          >
+          <div className="right-panel-tabs" data-tab={tab} role="tablist">
             <span className="right-tab-indicator" aria-hidden="true" />
             <button
               type="button"
@@ -297,10 +295,7 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
         </div>
 
         <div className="right-panel-viewport">
-          <div
-            className="right-panel-slider"
-            style={{ "--tab-index": tabIndex } as CSSProperties}
-          >
+          <div className="right-panel-slider" data-tab={tab}>
             {/* Pane 1: Antrean */}
             <div
               className={`right-panel-pane ${tab === "queue" ? "is-active" : ""}`}
@@ -464,7 +459,7 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
                 )}
               </div>
 
-              <div className="right-panel-body">
+              <div className="right-panel-body" ref={chatBodyRef}>
                 {party ? (
                   partyChat.length > 0 ? (
                     <div className="space-y-2.5">
@@ -487,7 +482,6 @@ export function QueueChatPanel({ isAuthenticated = false }: { isAuthenticated?: 
                           </div>
                         );
                       })}
-                      <div ref={chatEndRef} />
                     </div>
                   ) : (
                     <div className="right-panel-empty">
