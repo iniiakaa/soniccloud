@@ -540,50 +540,55 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
           )}
 
           {panel === "queue" && (
-            <div key="queue" className="fs-lyrics-scroll fs-panel-swap">
-              <h3 className="mb-4 text-[17px] font-bold text-white">
-                Antrean Lagu ({queue.length})
-              </h3>
-              {radioAutoplay && (
-                <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#d99352]/30 bg-[#d99352]/10 px-3 py-2 text-xs text-white/85">
-                  <Radio size={14} className={`text-[#d99352] ${radioLoading ? "animate-pulse" : ""}`} />
-                  <span>
-                    {radioLoading
-                      ? "Mengambil lagu berikutnya dari YouTube Music..."
-                      : "Radio Autoplay YouTube Music aktif — lagu baru otomatis ditambahkan saat antrean habis."}
+            <div key="queue" className="fs-queue-panel fs-panel-swap">
+              <div className="fs-queue-header">
+                <h3 className="text-[17px] font-bold tracking-tight text-white">
+                  Antrean Lagu ({queue.length})
+                </h3>
+                {radioAutoplay && (
+                  <span className="fs-autoplay-pill">
+                    <Radio
+                      size={13}
+                      className={`shrink-0 text-[#d99352] ${radioLoading ? "animate-pulse" : ""}`}
+                    />
+                    <span>{radioLoading ? "Memuat..." : "Autoplay aktif"}</span>
                   </span>
-                </div>
-              )}
+                )}
+              </div>
               {queue.length ? (
-                <div className="space-y-1">
-                  {queue.map((item, idx) => {
-                    const active = idx === queueIndex;
-                    return (
-                      <button
-                        key={`${item.id}-${idx}`}
-                        onClick={() => playQueueIndex(idx)}
-                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
-                          active ? "bg-white/15" : "hover:bg-white/8"
-                        }`}
-                      >
-                        <span className="w-5 text-xs font-bold text-white/50">
-                          {active ? "▶" : idx + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className={`truncate text-sm font-semibold ${active ? "text-[#d99352]" : "text-white"}`}>
-                            {item.title}
+                <div className="fs-queue-scroll">
+                  <div className="space-y-1 pb-6">
+                    {queue.map((item, idx) => {
+                      const active = idx === queueIndex;
+                      return (
+                        <button
+                          key={`${item.id}-${idx}`}
+                          onClick={() => playQueueIndex(idx)}
+                          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                            active ? "bg-white/14" : "hover:bg-white/8"
+                          }`}
+                        >
+                          <span className="flex w-5 shrink-0 items-center justify-center text-xs font-bold text-white/50">
+                            {active ? "▶" : idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`truncate text-sm font-semibold ${active ? "text-[#e39b57]" : "text-white"}`}
+                            >
+                              {item.title}
+                            </div>
+                            <div className="truncate text-xs text-white/55">{item.artist}</div>
                           </div>
-                          <div className="truncate text-xs text-white/55">{item.artist}</div>
-                        </div>
-                        <span className="text-xs text-white/45">
-                          {item.durationSeconds > 0 ? formatDuration(item.durationSeconds) : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="shrink-0 text-xs tabular-nums text-white/45">
+                            {item.durationSeconds > 0 ? formatDuration(item.durationSeconds) : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
-                <p className="text-sm text-white/50">Antrean kosong.</p>
+                <p className="px-1 text-sm text-white/50">Antrean kosong.</p>
               )}
             </div>
           )}

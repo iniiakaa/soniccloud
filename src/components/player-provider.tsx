@@ -128,7 +128,11 @@ type PlayerContextValue = {
 
 const PARTY_STORAGE_KEY = "soniccloud_active_party";
 const RADIO_STORAGE_KEY = "soniccloud_radio_autoplay";
-const DRIFT_TOLERANCE_SEC = 0.55;
+const EXPLICIT_DRIFT_TOLERANCE_SEC = 0.75;
+const AUDIO_HEARTBEAT_DRIFT_SEC = 1.25;
+const YT_HEARTBEAT_DRIFT_SEC = 2.5;
+const HEARTBEAT_LOAD_GRACE_MS = 6_000;
+const HEARTBEAT_SEEK_COOLDOWN_MS = 12_000;
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
@@ -279,6 +283,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const lastQueueSeqRef = useRef(-1);
   const leadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeMediaKeyRef = useRef<string>("");
+  const lastExplicitSyncAtRef = useRef(0);
+  const lastDriftSeekAtRef = useRef(0);
 
   const currentRef = useRef<Track | null>(null);
   const queueRef = useRef<Track[]>([]);
@@ -512,6 +518,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const ensureYouTubePlayer = useCallback(
     (videoId: string, startSec: number, autoplay: boolean) => {
       pendingYtLoadRef.current = { videoId, startSec, autoplay };
+      lastExplicitSyncAtRef.current = Date.now();
 
       if (ytPlayerRef.current && ytReadyRef.current) {
         if (autoplay) {
@@ -519,6 +526,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } else {
           ytPlayerRef.current.cueVideoById({ videoId, startSeconds: startSec });
         }
+        pendingYtLoadRef.current = null;
         return;
       }
 
@@ -547,19 +555,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             events: {
               onReady: () => {
                 ytReadyRef.current = true;
+                lastExplicitSyncAtRef.current = Date.now();
                 ytPlayerRef.current?.setVolume(Math.round(volumeRef.current * 100));
                 const pending = pendingYtLoadRef.current;
+                pendingYtLoadRef.current = null;
                 if (pending && ytPlayerRef.current) {
-                  if (pending.autoplay) {
-                    ytPlayerRef.current.loadVideoById({
-                      videoId: pending.videoId,
-                      startSeconds: pending.startSec,
-                    });
-                  } else {
-                    ytPlayerRef.current.cueVideoById({
-                      videoId: pending.videoId,
-                      startSeconds: pending.startSec,
-                    });
+                  const sameVideo =
+                    pending.videoId === initial.videoId &&
+                    pending.autoplay === initial.autoplay &&
+                    Math.abs(pending.startSec - initial.startSec) < 1.5;
+                  if (!sameVideo) {
+                    if (pending.autoplay) {
+                      ytPlayerRef.current.loadVideoById({
+                        videoId: pending.videoId,
+                        startSeconds: pending.startSec,
+                      });
+                    } else {
+                      ytPlayerRef.current.cueVideoById({
+                        videoId: pending.videoId,
+                        startSeconds: pending.startSec,
+                      });
+                    }
+                  } else if (pending.autoplay && ytPlayerRef.current.getPlayerState?.() !== 1) {
+                    ytPlayerRef.current.playVideo();
                   }
                 }
               },
@@ -613,11 +631,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyAuthoritativeState = useCallback(
-    (state: PartyStateWire) => {
-      clearLeadTimer();
+    (state: PartyStateWire, isHeartbeat = false) => {
+      // Never let a periodic 5s heartbeat cancel a pending lead-time scheduled start.
+      if (isHeartbeat && leadTimerRef.current !== null) {
+        return;
+      }
+
+      if (!isHeartbeat) {
+        clearLeadTimer();
+        lastExplicitSyncAtRef.current = Date.now();
+      }
+
       const audio = audioRef.current;
 
       if (!state.track) {
+        clearLeadTimer();
         activeMediaKeyRef.current = "";
         setCurrent(null);
         setIsPlaying(false);
@@ -628,26 +656,87 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
 
       const mapped = fromPartyTrack(state.track);
-      setCurrent(mapped);
-      setQueueIndex(state.queueIndex);
+      const trackChanged = currentRef.current?.id !== mapped.id;
+      if (!isHeartbeat || trackChanged) {
+        setCurrent(mapped);
+      }
+      if (queueIndexRef.current !== state.queueIndex) {
+        setQueueIndex(state.queueIndex);
+      }
 
+      const connectedCount =
+        partyRef.current?.members?.filter((m) => m.connected).length ?? 1;
+      const isSoloParty = connectedCount <= 1;
+      const nowMs = Date.now();
       const serverNow = clockRef.current.serverNow();
-      const targetSec = computePlayheadMs(state, serverNow) / 1000;
       const ytVideoId = getTrackVideoId(mapped);
 
       if (ytVideoId) {
-        if (audio) audio.pause();
+        if (audio && !audio.paused) audio.pause();
         const mediaKey = `yt:${ytVideoId}`;
         const changed = activeMediaKeyRef.current !== mediaKey;
         activeMediaKeyRef.current = mediaKey;
 
+        const ytPlayer = ytPlayerRef.current;
+        const ytReady = Boolean(ytPlayer && ytReadyRef.current);
+        const rawYtDur = ytReady && ytPlayer ? ytPlayer.getDuration() : 0;
+        const ytActualDurMs = Number.isFinite(rawYtDur) && rawYtDur > 0 ? Math.round(rawYtDur * 1000) : null;
+        const targetSec = computePlayheadMs(state, serverNow, ytActualDurMs) / 1000;
+
+        // Periodic heartbeat for the same YouTube track: avoid keyframe-snap rewind loops.
+        if (isHeartbeat && !changed) {
+          if (!ytReady || !ytPlayer) return;
+          const ytState = ytPlayer.getPlayerState?.();
+
+          if (!state.isPlaying) {
+            if (ytState === 1) {
+              ytPlayer.pauseVideo();
+              setIsPlaying(false);
+            }
+            return;
+          }
+
+          // When alone in the room (e.g. solo Host), never fight local playback with heartbeat seeks.
+          if (isSoloParty) {
+            if (ytState === 2) {
+              ytPlayer.playVideo();
+            }
+            return;
+          }
+
+          // Multi-listener room: skip drift checks during buffering/unstarted/cued/ended or grace/cooldown windows.
+          const inGrace = nowMs - lastExplicitSyncAtRef.current < HEARTBEAT_LOAD_GRACE_MS;
+          const inCooldown = nowMs - lastDriftSeekAtRef.current < HEARTBEAT_SEEK_COOLDOWN_MS;
+          if (
+            ytState === 3 ||
+            ytState === -1 ||
+            ytState === 5 ||
+            ytState === 0 ||
+            inGrace ||
+            inCooldown
+          ) {
+            return;
+          }
+
+          const curSec = ytPlayer.getCurrentTime() || 0;
+          if (Math.abs(curSec - targetSec) > YT_HEARTBEAT_DRIFT_SEC) {
+            lastDriftSeekAtRef.current = nowMs;
+            ytPlayer.seekTo(targetSec, true);
+          }
+          if (ytState !== 1) {
+            ytPlayer.playVideo();
+          }
+          return;
+        }
+
         if (!state.isPlaying) {
           if (changed) {
             ensureYouTubePlayer(ytVideoId, targetSec, false);
-          } else if (ytPlayerRef.current && ytReadyRef.current) {
-            ytPlayerRef.current.pauseVideo();
-            if (Math.abs((ytPlayerRef.current.getCurrentTime() || 0) - targetSec) > DRIFT_TOLERANCE_SEC) {
-              ytPlayerRef.current.seekTo(targetSec, true);
+          } else if (ytReady && ytPlayer) {
+            ytPlayer.pauseVideo();
+            if (Math.abs((ytPlayer.getCurrentTime() || 0) - targetSec) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
+              lastDriftSeekAtRef.current = nowMs;
+              ytPlayer.seekTo(targetSec, true);
             }
           }
           setCurrentTime(targetSec);
@@ -657,21 +746,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         const waitMs = state.anchorMs - serverNow;
         const startYt = () => {
-          const freshTarget = computePlayheadMs(state, clockRef.current.serverNow()) / 1000;
-          if (changed || !ytPlayerRef.current || !ytReadyRef.current) {
+          const player = ytPlayerRef.current;
+          const ready = Boolean(player && ytReadyRef.current);
+          const dur = ready && player ? player.getDuration() : 0;
+          const durMs = Number.isFinite(dur) && dur > 0 ? Math.round(dur * 1000) : null;
+          const freshTarget = computePlayheadMs(state, clockRef.current.serverNow(), durMs) / 1000;
+          if (changed || !ready || !player) {
             ensureYouTubePlayer(ytVideoId, freshTarget, true);
           } else {
-            if (Math.abs((ytPlayerRef.current.getCurrentTime() || 0) - freshTarget) > DRIFT_TOLERANCE_SEC) {
-              ytPlayerRef.current.seekTo(freshTarget, true);
+            if (Math.abs((player.getCurrentTime() || 0) - freshTarget) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
+              lastDriftSeekAtRef.current = Date.now();
+              player.seekTo(freshTarget, true);
             }
-            ytPlayerRef.current.playVideo();
+            if (player.getPlayerState?.() !== 1) {
+              player.playVideo();
+            }
           }
           setIsPlaying(true);
         };
 
         if (waitMs > 30) {
           if (changed) ensureYouTubePlayer(ytVideoId, targetSec, false);
-          else if (ytPlayerRef.current && ytReadyRef.current) ytPlayerRef.current.pauseVideo();
+          else if (ytReady && ytPlayer) ytPlayer.pauseVideo();
           setCurrentTime(targetSec);
           leadTimerRef.current = setTimeout(startYt, waitMs);
         } else {
@@ -687,7 +783,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!audio) return;
 
       const mediaKey = `upload:${state.track.songId}`;
-      if (activeMediaKeyRef.current !== mediaKey) {
+      const audioChanged = activeMediaKeyRef.current !== mediaKey;
+      const audioDurMs =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? Math.round(audio.duration * 1000)
+          : null;
+      const targetSec = computePlayheadMs(state, serverNow, audioDurMs) / 1000;
+
+      if (isHeartbeat && !audioChanged) {
+        if (!state.isPlaying) {
+          if (!audio.paused) {
+            audio.pause();
+            setIsPlaying(false);
+          }
+          return;
+        }
+        if (isSoloParty) {
+          return;
+        }
+        const inGrace = nowMs - lastExplicitSyncAtRef.current < HEARTBEAT_LOAD_GRACE_MS;
+        const inCooldown = nowMs - lastDriftSeekAtRef.current < HEARTBEAT_SEEK_COOLDOWN_MS;
+        if (audio.seeking || audio.readyState < 3 || inGrace || inCooldown) {
+          return;
+        }
+        if (Math.abs(audio.currentTime - targetSec) > AUDIO_HEARTBEAT_DRIFT_SEC) {
+          lastDriftSeekAtRef.current = nowMs;
+          audio.currentTime = targetSec;
+        }
+        if (audio.paused) {
+          audio
+            .play()
+            .then(() => setIsPlaying(true))
+            .catch(() => setIsPlaying(false));
+        }
+        return;
+      }
+
+      if (audioChanged) {
         activeMediaKeyRef.current = mediaKey;
         audio.src = `/api/songs/${state.track.songId}/stream`;
         audio.load();
@@ -695,7 +827,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       if (!state.isPlaying) {
         audio.pause();
-        if (Math.abs(audio.currentTime - targetSec) > DRIFT_TOLERANCE_SEC) {
+        if (Math.abs(audio.currentTime - targetSec) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
+          lastDriftSeekAtRef.current = nowMs;
           audio.currentTime = targetSec;
         }
         setCurrentTime(targetSec);
@@ -705,8 +838,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const waitMs = state.anchorMs - serverNow;
       const startAudio = () => {
-        const freshTarget = computePlayheadMs(state, clockRef.current.serverNow()) / 1000;
-        if (Math.abs(audio.currentTime - freshTarget) > DRIFT_TOLERANCE_SEC) {
+        const durMs =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.round(audio.duration * 1000)
+            : null;
+        const freshTarget = computePlayheadMs(state, clockRef.current.serverNow(), durMs) / 1000;
+        if (Math.abs(audio.currentTime - freshTarget) > EXPLICIT_DRIFT_TOLERANCE_SEC) {
+          lastDriftSeekAtRef.current = Date.now();
           audio.currentTime = freshTarget;
         }
         audio
@@ -793,14 +931,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (type === "welcome") {
           const snap = msg.party as PartySnapshot;
           const you = msg.you as PartyMemberView;
+          const serverMs = Number(msg.serverMs);
+          if (Number.isFinite(serverMs)) {
+            clockRef.current.seedOffset(serverMs);
+          }
           lastSeqRef.current = snap.state.seq;
           lastQueueSeqRef.current = snap.state.queueSeq;
+          partyRef.current = snap;
           setParty(snap);
           setPartyMember(you);
           setPartyChat(snap.chat ?? []);
           setQueue(snap.queue.map(fromPartyTrack));
           setQueueIndex(snap.state.queueIndex);
-          applyAuthoritativeState(snap.state);
+          applyAuthoritativeState(snap.state, false);
           return;
         }
 
@@ -819,12 +962,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (type === "state") {
           const state = msg.state as PartyStateWire;
           if (state.seq < lastSeqRef.current) return;
+          const isHeartbeat = state.seq === lastSeqRef.current;
           lastSeqRef.current = state.seq;
           if (state.queueSeq !== lastQueueSeqRef.current) {
             ws.send(JSON.stringify({ type: "syncQueue" }));
           }
-          setParty((prev) => (prev ? { ...prev, state } : prev));
-          applyAuthoritativeState(state);
+          if (!isHeartbeat) {
+            setParty((prev) => (prev ? { ...prev, state } : prev));
+          }
+          applyAuthoritativeState(state, isHeartbeat);
           return;
         }
 
@@ -1148,7 +1294,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(() => {
     if (!current) return;
     if (party && partyConnected) {
-      sendPartyControl(isPlaying ? "pause" : "play");
+      if (isPlaying) {
+        const curPosMs = Math.round(getActiveTimeSec(current) * 1000);
+        sendPartyControl("pause", curPosMs > 0 ? { positionMs: curPosMs } : {});
+      } else {
+        sendPartyControl("play");
+      }
       return;
     }
     if (isYouTubeTrack(current)) {
@@ -1174,7 +1325,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       saveHistory(current);
       audio.pause();
     }
-  }, [current, isPlaying, party, partyConnected, saveHistory, sendPartyControl]);
+  }, [current, getActiveTimeSec, isPlaying, party, partyConnected, saveHistory, sendPartyControl]);
 
   const seek = useCallback(
     (value: number) => {

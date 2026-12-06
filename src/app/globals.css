@@ -1,9 +1,15 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-poppins), "Helvetica Neue", Helvetica, var(--font-montserrat), Arial, sans-serif;
+  --font-display: var(--font-montserrat), var(--font-poppins), "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-poppins), "Helvetica Neue", Helvetica, var(--font-montserrat), Arial, sans-serif;
+  --font-display: var(--font-montserrat), var(--font-poppins), "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --page-bg: #eee8df;
   --page-bg-elevated: #f5f1ea;
@@ -115,6 +121,15 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+.brand,
+.page-title,
+.topbar-title {
+  font-family: var(--font-display);
 }
 
 a {
@@ -1877,6 +1892,50 @@ button {
 }
 
 .fs-lyrics-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.fs-queue-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 14px 4px;
+}
+
+.fs-queue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 14px;
+  flex-shrink: 0;
+}
+
+.fs-autoplay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 147, 82, 0.32);
+  background: rgba(217, 147, 82, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.fs-queue-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(180deg, #000 0%, #000 88%, transparent 100%);
+}
+
+.fs-queue-scroll::-webkit-scrollbar {
   display: none;
 }
 

@@ -5,14 +5,32 @@ export class ClockTracker {
   private offsetMs = 0;
   private lastSampleAt = 0;
 
+  seedOffset(serverMs: number, clientNowMs = Date.now()) {
+    if (this.lastSampleAt === 0 && Number.isFinite(serverMs)) {
+      this.offsetMs = serverMs - clientNowMs;
+    }
+  }
+
   recordSample(t0: number, serverMs: number, t1: number) {
     const rtt = Math.max(0, t1 - t0);
     const estimate = serverMs - (t0 + t1) / 2;
-    const stale = t1 - this.lastSampleAt > 60_000;
 
-    if (rtt <= this.bestRttMs || stale) {
+    if (this.lastSampleAt === 0) {
       this.bestRttMs = rtt;
       this.offsetMs = estimate;
+      this.lastSampleAt = t1;
+      return;
+    }
+
+    const stale = t1 - this.lastSampleAt > 60_000;
+    if (rtt <= this.bestRttMs) {
+      this.bestRttMs = rtt;
+      this.offsetMs = estimate;
+      this.lastSampleAt = t1;
+    } else if (stale && rtt <= Math.max(this.bestRttMs * 2.5, 600)) {
+      // Gently track slow clock drift without letting high-RTT spikes yank playhead
+      this.bestRttMs = Math.round(this.bestRttMs * 0.7 + rtt * 0.3);
+      this.offsetMs = Math.round(this.offsetMs * 0.75 + estimate * 0.25);
       this.lastSampleAt = t1;
     }
   }
@@ -37,8 +55,18 @@ export class ClockTracker {
   }
 }
 
-export function computePlayheadMs(state: PartyStateWire, serverNowMs: number): number {
-  const durationMs = state.track?.durationMs ?? null;
+export function computePlayheadMs(
+  state: PartyStateWire,
+  serverNowMs: number,
+  actualDurationMs?: number | null,
+): number {
+  const trackDurationMs = state.track?.durationMs ?? null;
+  const durationMs =
+    actualDurationMs && actualDurationMs > 0
+      ? trackDurationMs && trackDurationMs > 0
+        ? Math.max(trackDurationMs, actualDurationMs)
+        : actualDurationMs
+      : trackDurationMs;
   const clamp = (ms: number) => {
     const nonNeg = Math.max(0, ms);
     if (durationMs && durationMs > 0) return Math.min(nonNeg, durationMs);
