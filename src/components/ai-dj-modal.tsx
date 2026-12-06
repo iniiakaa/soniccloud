@@ -41,7 +41,7 @@ export function aiTrackToPlayerTrack(item: AISuggestedTrack, addedBy = "AI DJ"):
 
 export async function requestAIDJ({
   prompt,
-  count = 5,
+  count,
   current,
   queue,
 }: {
@@ -60,7 +60,7 @@ export async function requestAIDJ({
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       prompt: prompt.trim(),
-      count,
+      ...(count && count > 0 ? { count } : {}),
       currentTrack: current ? { title: current.title, artist: current.artist } : undefined,
       exclude,
       excludeVideoIds,

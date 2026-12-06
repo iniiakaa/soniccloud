@@ -44,6 +44,29 @@ func TestPreFilterAIPrompt(t *testing.T) {
 	}
 }
 
+func TestExtractRequestedCountFromPrompt(t *testing.T) {
+	tests := []struct {
+		prompt string
+		want   int
+	}{
+		{"lagu chill malam", 5},
+		{"kasih 10 lagu R&B malam", 10},
+		{"10 indie indo santai", 10},
+		{"tambahin 12 lagu upbeat", 12},
+		{"lagu hip-hop 90an", 5},
+		{"musik pop 2000an santai", 5},
+		{"kasih 30 lagu galau", 15},
+		{"beri 3 lagu akustik", 3},
+	}
+
+	for _, tc := range tests {
+		got := extractRequestedCountFromPrompt(tc.prompt, aiDefaultCount)
+		if got != tc.want {
+			t.Errorf("prompt=%q: got %d, want %d", tc.prompt, got, tc.want)
+		}
+	}
+}
+
 func TestAIQueueSuggestRecommendAndDedupe(t *testing.T) {
 	var geminiCalls atomic.Int32
 	mockGemini := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

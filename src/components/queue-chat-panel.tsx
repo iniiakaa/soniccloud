@@ -97,7 +97,6 @@ export function QueueChatPanel() {
 
   // Integrated AI tab state
   const [aiInput, setAiInput] = useState("");
-  const [aiCount, setAiCount] = useState(5);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
   const [aiResult, setAiResult] = useState<AIQueueResponse | null>(null);
@@ -155,7 +154,7 @@ export function QueueChatPanel() {
     setAiAddedIds({});
     setAiAddedAll(false);
     try {
-      const res = await requestAIDJ({ prompt: trimmed, count: aiCount, current, queue });
+      const res = await requestAIDJ({ prompt: trimmed, current, queue });
       setAiResult(res);
       setAiInput("");
     } catch (err) {
@@ -205,7 +204,7 @@ export function QueueChatPanel() {
       setAiChatBusy(true);
       setAiChatNotice(null);
       try {
-        const res = await requestAIDJ({ prompt: aiPrompt, count: aiCount, current, queue });
+        const res = await requestAIDJ({ prompt: aiPrompt, current, queue });
         if (res.intent === "recommend_music" && res.tracks.length > 0) {
           if (canControl) {
             const mapped = res.tracks.map((t) => aiTrackToPlayerTrack(t, aiAddedByLabel));
@@ -572,19 +571,6 @@ export function QueueChatPanel() {
             >
               <div className="right-panel-subhead">
                 <span>AI MUSIK</span>
-                <div className="flex items-center gap-1 tracking-normal">
-                  {[3, 5, 8].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setAiCount(n)}
-                      className={`ai-count-chip ${aiCount === n ? "is-active" : ""}`}
-                      title={`Minta ${n} lagu`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               <div className="right-panel-body space-y-2.5">

@@ -235,7 +235,7 @@ export function PartyRoom({
     if (searchMode === "ai") {
       setAiAddedAll(false);
       try {
-        const res = await requestAIDJ({ prompt: q, count: 5, current, queue });
+        const res = await requestAIDJ({ prompt: q, current, queue });
         setAiResult(res);
         setYtResults([]);
         setYtSearchKey((k) => k + 1);

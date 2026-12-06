@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +28,7 @@ const (
 
 	aiMaxPromptRunes = 220
 	aiMaxReplyRunes  = 160
-	aiMaxTrackCount  = 8
+	aiMaxTrackCount  = 15
 	aiDefaultCount   = 5
 )
 
@@ -166,7 +168,7 @@ func (h *AIQueueHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 
 	count := req.Count
 	if count <= 0 {
-		count = aiDefaultCount
+		count = extractRequestedCountFromPrompt(prompt, aiDefaultCount)
 	}
 	if count > aiMaxTrackCount {
 		count = aiMaxTrackCount
@@ -419,6 +421,11 @@ func (h *AIQueueHandler) callGeminiModel(
 		fmt.Fprintf(&userCtx, "Daftar lagu yang sudah ada di antrean (JANGAN diulang): %s\n", strings.Join(trimmed, "; "))
 	}
 
+	maxTokens := 650
+	if count > 6 {
+		maxTokens = 1250
+	}
+
 	payload := map[string]any{
 		"systemInstruction": map[string]any{
 			"parts": []map[string]any{
@@ -435,7 +442,7 @@ func (h *AIQueueHandler) callGeminiModel(
 		},
 		"generationConfig": map[string]any{
 			"temperature":      0.65,
-			"maxOutputTokens":  650,
+			"maxOutputTokens":  maxTokens,
 			"responseMimeType": "application/json",
 			"responseSchema": map[string]any{
 				"type": "OBJECT",
@@ -649,6 +656,36 @@ func normalizeAIIntent(raw string) string {
 	default:
 		return aiIntentOutOfScope
 	}
+}
+
+var (
+	reCountBeforeUnit = regexp.MustCompile(`(?i)\b(\d{1,2})\s*(?:lagu|song|songs|track|tracks|musik|buah|rekomendasi)\b`)
+	reCountAfterVerb  = regexp.MustCompile(`(?i)\b(?:kasih|minta|tambah(?:in|kan)?|beri(?:kan)?|putarin|putar|buat(?:in|kan)?|cari(?:in|kan)?)\s+(\d{1,2})(an|s|'s)?\b`)
+	reCountLeading    = regexp.MustCompile(`(?i)^(\d{1,2})(an|s|'s)?\s+\p{L}`)
+)
+
+// extractRequestedCountFromPrompt detects explicit song counts in a prompt (ignoring eras like 90an/80s/2000an).
+func extractRequestedCountFromPrompt(prompt string, fallback int) int {
+	trimmed := strings.TrimSpace(prompt)
+	if m := reCountBeforeUnit.FindStringSubmatch(trimmed); len(m) >= 2 {
+		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+			if n > aiMaxTrackCount {
+				return aiMaxTrackCount
+			}
+			return n
+		}
+	}
+	for _, re := range []*regexp.Regexp{reCountAfterVerb, reCountLeading} {
+		if m := re.FindStringSubmatch(trimmed); len(m) >= 3 && m[2] == "" {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+				if n > aiMaxTrackCount {
+					return aiMaxTrackCount
+				}
+				return n
+			}
+		}
+	}
+	return fallback
 }
 
 func collapseSpaces(s string) string {
