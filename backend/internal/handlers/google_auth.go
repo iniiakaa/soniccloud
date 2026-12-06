@@ -49,14 +49,18 @@ func (h *GoogleAuthHandler) resolveRedirectURI(r *http.Request) string {
 	if h.cfg.GoogleRedirectURL != "" {
 		return h.cfg.GoogleRedirectURL
 	}
-	host := strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+	origin := strings.TrimRight(strings.TrimSpace(h.cfg.FrontendOrigin), "/")
+	if origin != "" && !strings.Contains(origin, "localhost") && !strings.Contains(origin, "127.0.0.1") {
+		return origin + "/api/auth/google/callback"
+	}
+	host := firstForwardedValue(r.Header.Get("X-Forwarded-Host"))
 	if host == "" {
 		host = strings.TrimSpace(r.Host)
 	}
-	if host != "" {
-		proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))
+	if host != "" && !strings.HasSuffix(host, ".railway.internal") && !strings.HasPrefix(host, "127.0.0.1:") && !strings.HasPrefix(host, "localhost:8000") {
+		proto := firstForwardedValue(r.Header.Get("X-Forwarded-Proto"))
 		if proto == "" {
-			if r.TLS != nil || strings.HasPrefix(h.cfg.FrontendOrigin, "https://") {
+			if r.TLS != nil || strings.HasPrefix(origin, "https://") {
 				proto = "https"
 			} else {
 				proto = "http"
@@ -64,13 +68,28 @@ func (h *GoogleAuthHandler) resolveRedirectURI(r *http.Request) string {
 		}
 		return fmt.Sprintf("%s://%s/api/auth/google/callback", proto, host)
 	}
-	return strings.TrimRight(h.cfg.FrontendOrigin, "/") + "/api/auth/google/callback"
+	if origin != "" {
+		return origin + "/api/auth/google/callback"
+	}
+	return "http://localhost:3000/api/auth/google/callback"
+}
+
+func firstForwardedValue(raw string) string {
+	val := strings.TrimSpace(raw)
+	if val == "" {
+		return ""
+	}
+	if first, _, ok := strings.Cut(val, ","); ok {
+		return strings.TrimSpace(first)
+	}
+	return val
 }
 
 // Status handles GET /api/auth/google/status.
-func (h *GoogleAuthHandler) Status(w http.ResponseWriter, _ *http.Request) {
-	httpx.JSON(w, http.StatusOK, map[string]bool{
-		"enabled": h.isConfigured(),
+func (h *GoogleAuthHandler) Status(w http.ResponseWriter, r *http.Request) {
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"enabled":     h.isConfigured(),
+		"redirectUri": h.resolveRedirectURI(r),
 	})
 }
 
