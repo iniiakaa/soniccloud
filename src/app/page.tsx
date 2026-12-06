@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { SongGrid } from "@/components/song-grid";
 import { fetchGoApi } from "@/lib/go-api";
-import { AudioLines, Disc3, ListMusic, Music2, Search, Sparkles, TrendingUp } from "lucide-react";
+import { AudioLines, Disc3, Music2, Search } from "lucide-react";
 
 type SongItem = {
   id: string;
@@ -15,18 +15,6 @@ type SongItem = {
   youtubeVideoId?: string | null;
   thumbnailUrl?: string | null;
   isFavorite?: boolean;
-};
-type FeaturedPlaylist = {
-  id: string;
-  name: string;
-  description: string | null;
-  ownerName: string;
-  _count: { songs: number };
-};
-type RecommendationsResponse = {
-  forYouSongs: SongItem[];
-  trendingSongs: SongItem[];
-  featuredPlaylists: FeaturedPlaylist[];
 };
 type GenreItem = { id: string; name: string };
 
@@ -50,16 +38,12 @@ function HomeCatalogSkeleton() {
 }
 
 async function HomeCatalogContent() {
-  const [songsRes, genresRes, recRes] = await Promise.all([
+  const [songsRes, genresRes] = await Promise.all([
     fetchGoApi<SongItem[]>("/api/songs?limit=12"),
     fetchGoApi<GenreItem[]>("/api/genres"),
-    fetchGoApi<RecommendationsResponse>("/api/recommendations"),
   ]);
   const songs = songsRes.data ?? [];
   const genres = genresRes.data ?? [];
-  const forYouSongs = recRes.data?.forYouSongs ?? [];
-  const trendingSongs = recRes.data?.trendingSongs ?? [];
-  const featuredPlaylists = recRes.data?.featuredPlaylists ?? [];
 
   return (
     <>
@@ -76,63 +60,6 @@ async function HomeCatalogContent() {
         songs={songs}
         empty="Belum ada lagu di katalog. Cari lagu dari YouTube Music untuk mulai memutar."
       />
-
-      {forYouSongs.length > 0 && (
-        <>
-          <div className="section-heading">
-            <div>
-              <h2 className="flex items-center gap-2">
-                <Sparkles size={18} className="text-[var(--key-color)]" />
-                Rekomendasi untukmu
-              </h2>
-              <p>Dipilih berdasarkan riwayat putar dan genre favoritmu</p>
-            </div>
-          </div>
-          <SongGrid songs={forYouSongs} />
-        </>
-      )}
-
-      {trendingSongs.length > 0 && (
-        <>
-          <div className="section-heading">
-            <div>
-              <h2 className="flex items-center gap-2">
-                <TrendingUp size={18} className="text-[var(--key-color)]" />
-                Sedang populer
-              </h2>
-              <p>Lagu yang paling sering diputar dan disukai</p>
-            </div>
-          </div>
-          <SongGrid songs={trendingSongs} />
-        </>
-      )}
-
-      {featuredPlaylists.length > 0 && (
-        <>
-          <div className="section-heading">
-            <div>
-              <h2>Rekomendasi playlist</h2>
-              <p>Playlist publik pilihan untuk menemani harimu</p>
-            </div>
-            <Link href="/playlists" className="text-xs font-semibold text-[var(--key-color)] hover:underline">
-              Lihat playlist →
-            </Link>
-          </div>
-          <div className="playlist-list">
-            {featuredPlaylists.map((p) => (
-              <Link href={`/playlists/${p.id}`} className="playlist-tile" key={p.id}>
-                <div className="playlist-art">
-                  <ListMusic />
-                </div>
-                <h3>{p.name}</h3>
-                <p>
-                  {p._count.songs} lagu · oleh {p.ownerName}
-                </p>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
 
       <div className="section-heading">
         <div>

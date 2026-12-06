@@ -394,28 +394,6 @@ export function PartyRoom({
               {ytBusy ? "Mencari..." : searchMode === "ai" ? "Cari AI" : "Cari"}
             </button>
           </form>
-
-          {searchMode === "ai" && !aiResult && !ytBusy && (
-            <div className="flex flex-wrap items-center gap-1.5 px-1">
-              {[
-                ...(current ? [`Sesuai lagu ${current.title} - ${current.artist}`] : []),
-                "Chill malam hujan",
-                "Upbeat buat party",
-                "Indie Indo santai",
-                "Lofi fokus belajar",
-              ].map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setYtQuery(chip)}
-                  className="ai-mood-chip"
-                >
-                  <Sparkles size={11} />
-                  <span>{chip}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {ytError && <p className="form-error">{ytError}</p>}

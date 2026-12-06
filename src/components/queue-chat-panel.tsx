@@ -45,8 +45,6 @@ function formatChatTime(ms: number): string {
   }
 }
 
-const AI_QUICK_CHIPS = ["Chill malam", "Upbeat", "Indie Indo", "Fokus belajar"];
-
 export function RightPanelToggle() {
   const pathname = usePathname();
   const { queue, partyChat } = usePlayer();
@@ -590,33 +588,6 @@ export function QueueChatPanel() {
               </div>
 
               <div className="right-panel-body space-y-2.5">
-                <div className="flex flex-wrap gap-1.5">
-                  {current && (
-                    <button
-                      type="button"
-                      disabled={aiBusy}
-                      onClick={() =>
-                        void runAIRequest(`Lagu mirip ${current.title} - ${current.artist}`)
-                      }
-                      className="ai-mood-chip"
-                    >
-                      <Sparkles size={10} />
-                      <span>Mirip lagu ini</span>
-                    </button>
-                  )}
-                  {AI_QUICK_CHIPS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      disabled={aiBusy}
-                      onClick={() => void runAIRequest(chip)}
-                      className="ai-mood-chip"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-
                 {!canControl && (
                   <p className="text-[11px] text-muted px-1">
                     Mode Khusus Host aktif — hanya host yang bisa menambah antrean.
