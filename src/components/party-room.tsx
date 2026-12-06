@@ -357,7 +357,7 @@ export function PartyRoom({
                 }}
               >
                 <Sparkles size={13} />
-                <span>AI DJ</span>
+                <span>AI</span>
               </button>
             </div>
             <input
@@ -367,8 +367,8 @@ export function PartyRoom({
               maxLength={searchMode === "ai" ? 220 : 180}
               placeholder={
                 searchMode === "ai"
-                  ? "Tulis mood lagu (contoh: 5 lagu chill hujan malam)..."
-                  : "Cari lagu di YouTube Music atau tempel tautan..."
+                  ? "Tulis mood lagu (mis. chill malam)..."
+                  : "Cari lagu atau tempel tautan YouTube..."
               }
               className="flex-1 min-w-0 bg-transparent text-sm outline-none"
             />
@@ -391,13 +391,7 @@ export function PartyRoom({
               className="button button-primary button-small"
               disabled={ytBusy || !ytQuery.trim()}
             >
-              {ytBusy
-                ? searchMode === "ai"
-                  ? "Meracik..."
-                  : "Mencari..."
-                : searchMode === "ai"
-                  ? "Minta AI"
-                  : "Cari"}
+              {ytBusy ? "Mencari..." : searchMode === "ai" ? "Cari AI" : "Cari"}
             </button>
           </form>
 
@@ -441,10 +435,10 @@ export function PartyRoom({
                 <Sparkles size={15} className="text-[var(--key-color)]" />
                 <h2 className="panel-title mb-0">
                   {aiResult.intent === "recommend_music"
-                    ? "Rekomendasi Sonic AI DJ"
+                    ? "Rekomendasi AI"
                     : aiResult.intent === "small_talk"
-                      ? "Sonic AI DJ"
-                      : "Khusus Konteks Musik"}
+                      ? "AI Musik"
+                      : "Khusus Musik"}
                 </h2>
               </div>
               <div className="flex items-center gap-2">

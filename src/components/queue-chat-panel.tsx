@@ -1,23 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUp,
   AudioLines,
+  Check,
   Disc3,
   ListMusic,
   ListPlus,
   MessageCircle,
+  Play,
+  Plus,
   SendHorizontal,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
-import { AIDJModal, aiTrackToPlayerTrack, requestAIDJ } from "@/components/ai-dj-modal";
+import {
+  aiTrackToPlayerTrack,
+  requestAIDJ,
+  type AIQueueResponse,
+  type AISuggestedTrack,
+} from "@/components/ai-dj-modal";
 import { formatDuration } from "@/lib/format";
 
 function getTrackThumb(track: Track): string {
@@ -37,6 +45,8 @@ function formatChatTime(ms: number): string {
   }
 }
 
+const AI_QUICK_CHIPS = ["Chill malam", "Upbeat", "Indie Indo", "Fokus belajar"];
+
 export function RightPanelToggle() {
   const pathname = usePathname();
   const { queue, partyChat } = usePlayer();
@@ -47,8 +57,8 @@ export function RightPanelToggle() {
       type="button"
       className="icon-toggle-btn right-panel-mobile-trigger"
       onClick={() => window.dispatchEvent(new CustomEvent("soniccloud:toggle-right-panel"))}
-      aria-label="Buka Antrean & Obrolan"
-      title="Antrean & Obrolan"
+      aria-label="Buka Antrean, Obrolan & AI"
+      title="Antrean, Obrolan & AI"
     >
       <ListMusic size={16} />
       {(queue.length > 0 || partyChat.length > 0) && (
@@ -65,7 +75,9 @@ export function QueueChatPanel() {
     current,
     queue,
     queueIndex,
+    play,
     playQueueIndex,
+    addToQueue,
     addManyToQueue,
     removeFromQueue,
     moveQueueItem,
@@ -78,13 +90,22 @@ export function QueueChatPanel() {
     sendPartyChat,
   } = usePlayer();
 
-  const [tab, setTab] = useState<"queue" | "chat">("queue");
+  const [tab, setTab] = useState<"queue" | "chat" | "ai">("queue");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [aiChatBusy, setAiChatBusy] = useState(false);
-  const [aiChatNotice, setAiChatNotice] = useState<{ intent: string; text: string } | null>(null);
+  const [aiChatNotice, setAiChatNotice] = useState<string | null>(null);
   const [unreadChat, setUnreadChat] = useState(0);
+
+  // Integrated AI tab state
+  const [aiInput, setAiInput] = useState("");
+  const [aiCount, setAiCount] = useState(5);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiResult, setAiResult] = useState<AIQueueResponse | null>(null);
+  const [aiAddedIds, setAiAddedIds] = useState<Record<string, boolean>>({});
+  const [aiAddedAll, setAiAddedAll] = useState(false);
+
   const prevChatLenRef = useRef(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -111,6 +132,8 @@ export function QueueChatPanel() {
   const isHost = Boolean(partyMember?.isHost);
   const canControl = !party || isHost || !party.hostOnlyControl;
   const onlineCount = party ? party.members.filter((m) => m.connected).length : 0;
+  const tabIndex = tab === "queue" ? 0 : tab === "chat" ? 1 : 2;
+  const aiAddedByLabel = partyMember?.displayName ? `AI · ${partyMember.displayName}` : "AI";
 
   function handleAddTrackAction() {
     setDrawerOpen(false);
@@ -125,6 +148,46 @@ export function QueueChatPanel() {
     router.push("/search");
   }
 
+  async function runAIRequest(rawPrompt: string) {
+    const trimmed = rawPrompt.trim();
+    if (!trimmed || aiBusy) return;
+    setAiInput(trimmed);
+    setAiBusy(true);
+    setAiError("");
+    setAiAddedIds({});
+    setAiAddedAll(false);
+    try {
+      const res = await requestAIDJ({ prompt: trimmed, count: aiCount, current, queue });
+      setAiResult(res);
+      setAiInput("");
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Gagal menghubungi AI.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  function handleSubmitAI(e: FormEvent) {
+    e.preventDefault();
+    void runAIRequest(aiInput);
+  }
+
+  function handleAIAddSingle(item: AISuggestedTrack) {
+    if (!canControl) return;
+    addToQueue(aiTrackToPlayerTrack(item, aiAddedByLabel));
+    setAiAddedIds((prev) => ({ ...prev, [item.videoId]: true }));
+  }
+
+  function handleAIAddAll() {
+    if (!canControl || !aiResult?.tracks.length) return;
+    const mapped = aiResult.tracks.map((item) => aiTrackToPlayerTrack(item, aiAddedByLabel));
+    addManyToQueue(mapped, aiAddedByLabel);
+    const nextMap: Record<string, boolean> = {};
+    for (const item of aiResult.tracks) nextMap[item.videoId] = true;
+    setAiAddedIds(nextMap);
+    setAiAddedAll(true);
+  }
+
   async function handleSendChat(e: FormEvent) {
     e.preventDefault();
     const trimmed = chatInput.trim();
@@ -134,10 +197,7 @@ export function QueueChatPanel() {
     if (aiCmdMatch) {
       const aiPrompt = (aiCmdMatch[1] || "").trim();
       if (!aiPrompt) {
-        setAiChatNotice({
-          intent: "small_talk",
-          text: "Ketik mood setelah /ai, contoh: /ai 5 lagu chill hujan malam",
-        });
+        setAiChatNotice("Contoh: /ai 5 lagu chill malam");
         return;
       }
       if (aiChatBusy) return;
@@ -147,32 +207,20 @@ export function QueueChatPanel() {
       setAiChatBusy(true);
       setAiChatNotice(null);
       try {
-        const res = await requestAIDJ({ prompt: aiPrompt, count: 5, current, queue });
+        const res = await requestAIDJ({ prompt: aiPrompt, count: aiCount, current, queue });
         if (res.intent === "recommend_music" && res.tracks.length > 0) {
           if (canControl) {
-            const label = partyMember?.displayName ? `AI DJ · ${partyMember.displayName}` : "AI DJ";
-            const mapped = res.tracks.map((t) => aiTrackToPlayerTrack(t, label));
-            addManyToQueue(mapped, label);
-            const previewNames = res.tracks
-              .slice(0, 3)
-              .map((t) => t.title)
-              .join(", ");
-            const suffix = res.tracks.length > 3 ? ` +${res.tracks.length - 3} lainnya` : "";
-            sendPartyChat(`AI DJ: ${res.reply} (+${res.tracks.length} lagu: ${previewNames}${suffix})`);
+            const mapped = res.tracks.map((t) => aiTrackToPlayerTrack(t, aiAddedByLabel));
+            addManyToQueue(mapped, aiAddedByLabel);
+            sendPartyChat(`AI: +${res.tracks.length} lagu ditambahkan ke antrean.`);
           } else {
-            setAiChatNotice({
-              intent: "out_of_scope",
-              text: "Mode Khusus Host aktif — hanya host yang dapat menambah lagu AI ke antrean.",
-            });
+            setAiChatNotice("Hanya host yang bisa menambah antrean.");
           }
         } else {
-          setAiChatNotice({ intent: res.intent, text: res.reply });
+          setAiChatNotice(res.reply);
         }
       } catch (err) {
-        setAiChatNotice({
-          intent: "out_of_scope",
-          text: err instanceof Error ? err.message : "Gagal menghubungi Sonic AI DJ.",
-        });
+        setAiChatNotice(err instanceof Error ? err.message : "AI sedang sibuk.");
       } finally {
         setAiChatBusy(false);
       }
@@ -195,10 +243,14 @@ export function QueueChatPanel() {
       )}
       <aside
         className={`right-panel ${drawerOpen ? "is-open" : ""}`}
-        aria-label="Panel Antrean dan Obrolan"
+        aria-label="Panel Antrean, Obrolan, dan AI"
       >
         <div className="right-panel-head">
-          <div className={`right-panel-tabs ${tab === "chat" ? "is-chat" : ""}`} role="tablist">
+          <div
+            className="right-panel-tabs"
+            role="tablist"
+            style={{ "--tab-index": tabIndex } as CSSProperties}
+          >
             <span className="right-tab-indicator" aria-hidden="true" />
             <button
               type="button"
@@ -208,7 +260,8 @@ export function QueueChatPanel() {
               onClick={() => setTab("queue")}
             >
               <ListMusic size={13} strokeWidth={tab === "queue" ? 2.2 : 1.8} />
-              <span>Antrean ({queue.length})</span>
+              <span>Antrean</span>
+              {queue.length > 0 && <span className="right-tab-count">{queue.length}</span>}
             </button>
             <button
               type="button"
@@ -221,8 +274,18 @@ export function QueueChatPanel() {
               }}
             >
               <MessageCircle size={13} strokeWidth={tab === "chat" ? 2.2 : 1.8} />
-              <span>Obrolan ({partyChat.length})</span>
+              <span>Obrolan</span>
               {unreadChat > 0 && <span className="right-tab-dot" />}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "ai"}
+              className={`right-tab ${tab === "ai" ? "is-active" : ""}`}
+              onClick={() => setTab("ai")}
+            >
+              <Sparkles size={13} strokeWidth={tab === "ai" ? 2.2 : 1.8} />
+              <span>AI</span>
             </button>
           </div>
           <button
@@ -236,7 +299,10 @@ export function QueueChatPanel() {
         </div>
 
         <div className="right-panel-viewport">
-          <div className={`right-panel-slider ${tab === "chat" ? "is-chat" : ""}`}>
+          <div
+            className="right-panel-slider"
+            style={{ "--tab-index": tabIndex } as CSSProperties}
+          >
             {/* Pane 1: Antrean */}
             <div
               className={`right-panel-pane ${tab === "queue" ? "is-active" : ""}`}
@@ -361,31 +427,22 @@ export function QueueChatPanel() {
                 ) : (
                   <div className="right-panel-empty">
                     <ListMusic size={26} strokeWidth={1.6} className="text-muted opacity-70" />
-                    <p className="font-semibold text-[13px]">Antrean masih kosong</p>
+                    <p className="font-semibold text-[13px]">Antrean kosong</p>
                     <p className="text-xs text-muted">
-                      Putar atau tambahkan lagu dari Katalog YouTube Music untuk menyusun antrean.
+                      Putar lagu atau pilih tab AI untuk menambah lagu sesuai mood.
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="right-panel-foot flex items-center gap-2">
+              <div className="right-panel-foot">
                 <button
                   type="button"
-                  className="button button-primary flex-1 min-w-0 px-3"
+                  className="button button-primary w-full"
                   onClick={handleAddTrackAction}
                 >
-                  <ListPlus size={14} strokeWidth={2} className="shrink-0" />
-                  <span className="truncate">Tambah Lagu</span>
-                </button>
-                <button
-                  type="button"
-                  className="button button-outline shrink-0 px-3"
-                  onClick={() => setAiModalOpen(true)}
-                  title="Minta Sonic AI DJ meracik lagu berdasarkan mood"
-                >
-                  <Sparkles size={14} strokeWidth={2} />
-                  <span>AI DJ</span>
+                  <ListPlus size={15} strokeWidth={2} />
+                  <span>Tambah Lagu ke Antrean</span>
                 </button>
               </div>
             </div>
@@ -396,7 +453,7 @@ export function QueueChatPanel() {
               aria-hidden={tab !== "chat"}
             >
               <div className="right-panel-subhead">
-                <span>{party ? `OBROLAN PARTY ${party.code}` : "RUANG OBROLAN"}</span>
+                <span>{party ? `PARTY ${party.code}` : "OBROLAN"}</span>
                 {party && (
                   <span className="flex items-center gap-1.5 text-[11px] font-medium tracking-normal text-muted">
                     <span
@@ -439,7 +496,7 @@ export function QueueChatPanel() {
                       <MessageCircle size={26} strokeWidth={1.6} className="text-muted opacity-70" />
                       <p className="font-semibold text-[13px]">Belum ada pesan</p>
                       <p className="text-xs text-muted">
-                        Kirim pesan atau sapa teman yang sedang mendengarkan bersama di ruang ini.
+                        Tulis pesan atau ketik /ai diikuti mood lagu.
                       </p>
                     </div>
                   )
@@ -450,10 +507,9 @@ export function QueueChatPanel() {
                       strokeWidth={1.7}
                       className="text-[var(--key-color)] opacity-85"
                     />
-                    <p className="font-semibold text-[13px]">Obrolan Listen Together</p>
+                    <p className="font-semibold text-[13px]">Obrolan Party</p>
                     <p className="text-xs text-muted">
-                      Buat atau gabung ke ruang Party untuk mengobrol langsung sambil memutar musik
-                      serempak.
+                      Buat atau gabung Party untuk mengobrol bareng.
                     </p>
                   </div>
                 )}
@@ -463,13 +519,13 @@ export function QueueChatPanel() {
                 {aiChatBusy && (
                   <div className="ai-chat-banner">
                     <Sparkles size={12} className="shrink-0 animate-pulse" />
-                    <span>Sonic AI DJ sedang meracik lagu...</span>
+                    <span>Mencari lagu...</span>
                   </div>
                 )}
                 {!aiChatBusy && aiChatNotice && (
                   <div className="ai-chat-banner">
                     <Sparkles size={12} className="shrink-0 mt-0.5" />
-                    <span className="flex-1 min-w-0 leading-snug">{aiChatNotice.text}</span>
+                    <span className="flex-1 min-w-0 leading-snug">{aiChatNotice}</span>
                     <button
                       type="button"
                       onClick={() => setAiChatNotice(null)}
@@ -505,15 +561,199 @@ export function QueueChatPanel() {
                     onClick={() => setDrawerOpen(false)}
                   >
                     <AudioLines size={15} strokeWidth={2} />
-                    <span>Buka Ruang Dengar Bareng</span>
+                    <span>Buka Party</span>
                   </Link>
                 )}
+              </div>
+            </div>
+
+            {/* Pane 3: AI */}
+            <div
+              className={`right-panel-pane ${tab === "ai" ? "is-active" : ""}`}
+              aria-hidden={tab !== "ai"}
+            >
+              <div className="right-panel-subhead">
+                <span>AI MUSIK</span>
+                <div className="flex items-center gap-1 tracking-normal">
+                  {[3, 5, 8].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setAiCount(n)}
+                      className={`ai-count-chip ${aiCount === n ? "is-active" : ""}`}
+                      title={`Minta ${n} lagu`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="right-panel-body space-y-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {current && (
+                    <button
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() =>
+                        void runAIRequest(`Lagu mirip ${current.title} - ${current.artist}`)
+                      }
+                      className="ai-mood-chip"
+                    >
+                      <Sparkles size={10} />
+                      <span>Mirip lagu ini</span>
+                    </button>
+                  )}
+                  {AI_QUICK_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() => void runAIRequest(chip)}
+                      className="ai-mood-chip"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                {!canControl && (
+                  <p className="text-[11px] text-muted px-1">
+                    Mode Khusus Host aktif — hanya host yang bisa menambah antrean.
+                  </p>
+                )}
+
+                {aiError && <p className="form-error px-1">{aiError}</p>}
+
+                {aiBusy && (
+                  <div className="space-y-2 pt-1">
+                    <div className="search-skeleton-row" />
+                    <div className="search-skeleton-row" />
+                    <div className="search-skeleton-row" />
+                  </div>
+                )}
+
+                {!aiBusy && aiResult && (
+                  <div className="space-y-2">
+                    <div
+                      className={`ai-reply-box ${aiResult.intent === "out_of_scope" ? "is-guard" : ""}`}
+                    >
+                      <p className="text-[12px] leading-snug text-[var(--text-primary)]">
+                        {aiResult.reply}
+                      </p>
+                      {aiResult.intent === "recommend_music" &&
+                        aiResult.tracks.length > 0 &&
+                        canControl && (
+                          <button
+                            type="button"
+                            className="button button-primary button-small w-full mt-2"
+                            disabled={aiAddedAll}
+                            onClick={handleAIAddAll}
+                          >
+                            {aiAddedAll ? <Check size={13} /> : <ListPlus size={13} />}
+                            <span>
+                              {aiAddedAll
+                                ? "Masuk Antrean"
+                                : `Tambah Semua (${aiResult.tracks.length})`}
+                            </span>
+                          </button>
+                        )}
+                    </div>
+
+                    {aiResult.intent === "recommend_music" && aiResult.tracks.length > 0 && (
+                      <div className="space-y-1.5">
+                        {aiResult.tracks.map((item) => {
+                          const isAdded = Boolean(aiAddedIds[item.videoId]);
+                          const track = aiTrackToPlayerTrack(item, aiAddedByLabel);
+                          return (
+                            <div key={item.videoId} className="queue-item-card">
+                              <button
+                                type="button"
+                                className="queue-item-main"
+                                disabled={!canControl}
+                                onClick={() => play(track)}
+                                title={canControl ? `Putar ${item.title}` : item.title}
+                              >
+                                <div className="queue-item-cover">
+                                  {item.thumbnailUrl ? (
+                                    <img
+                                      src={item.thumbnailUrl}
+                                      alt={item.title}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <Disc3 size={15} strokeWidth={1.7} />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1 text-left">
+                                  <b className="block truncate text-[12px]">{item.title}</b>
+                                  <span className="block truncate text-[10.5px] text-muted">
+                                    {item.artist}
+                                  </span>
+                                </div>
+                              </button>
+                              <div className="queue-item-actions">
+                                <button
+                                  type="button"
+                                  className="queue-mini-btn"
+                                  disabled={!canControl}
+                                  title="Putar"
+                                  onClick={() => play(track)}
+                                >
+                                  <Play size={11} fill="currentColor" strokeWidth={0} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="queue-mini-btn"
+                                  disabled={!canControl || isAdded}
+                                  title={isAdded ? "Ditambahkan" : "Tambah ke antrean"}
+                                  onClick={() => handleAIAddSingle(item)}
+                                >
+                                  {isAdded ? <Check size={12} /> : <Plus size={12} />}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!aiBusy && !aiResult && !aiError && (
+                  <div className="right-panel-empty">
+                    <Sparkles size={24} strokeWidth={1.6} className="text-muted opacity-70" />
+                    <p className="font-semibold text-[13px]">AI Musik</p>
+                    <p className="text-xs text-muted">
+                      Tulis mood atau genre untuk menambah lagu ke antrean.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="right-panel-foot">
+                <form className="flex items-center gap-2" onSubmit={handleSubmitAI}>
+                  <input
+                    value={aiInput}
+                    onChange={(e) => setAiInput(e.target.value)}
+                    placeholder="Tulis mood lagu..."
+                    maxLength={220}
+                    className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="button button-primary button-small"
+                    disabled={aiBusy || !aiInput.trim()}
+                    aria-label="Kirim ke AI"
+                  >
+                    <Sparkles size={13} strokeWidth={2} />
+                  </button>
+                </form>
               </div>
             </div>
           </div>
         </div>
       </aside>
-      <AIDJModal open={aiModalOpen} onClose={() => setAiModalOpen(false)} />
     </>
   );
 }

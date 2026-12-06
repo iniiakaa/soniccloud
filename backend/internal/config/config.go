@@ -79,7 +79,7 @@ func Load() Config {
 	if geminiAPIKey == "" {
 		geminiAPIKey = strings.TrimSpace(os.Getenv("GOOGLE_AI_API_KEY"))
 	}
-	geminiModel := getString("GEMINI_MODEL", "gemini-2.5-flash")
+	geminiModel := getString("GEMINI_MODEL", "gemini-flash-lite-latest")
 	geminiBaseURL := strings.TrimRight(getString("GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com"), "/")
 
 	return Config{
