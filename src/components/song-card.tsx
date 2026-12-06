@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Heart, ListEnd, ListPlus, Play } from "lucide-react";
+import { Disc3, Heart, ListEnd, ListPlus, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatDuration, getArtistHref } from "@/lib/format";
 
@@ -107,9 +107,11 @@ export function SongCard({ song }: { song: CardSong }) {
             e.currentTarget.style.display = "none";
           }}
         />
-        <span className="cover-fallback">♫</span>
+        <span className="cover-fallback">
+          <Disc3 size={38} strokeWidth={1.4} />
+        </span>
         <span className="cover-play">
-          <Play size={20} fill="currentColor" />
+          <Play size={18} fill="currentColor" strokeWidth={0} className="translate-x-[1px]" />
         </span>
       </button>
       <div className="song-card-info">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Play } from "lucide-react";
+import { Disc3, Music2, Play } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
 import { formatDuration, getArtistHref } from "@/lib/format";
 
@@ -17,7 +17,9 @@ export function TrackListPanel({
   if (!tracks.length) {
     return (
       <div className="empty-state">
-        <div className="empty-icon">♫</div>
+        <div className="empty-icon">
+          <Music2 size={28} strokeWidth={1.6} />
+        </div>
         <h3>Belum ada lagu</h3>
         <p>{empty}</p>
       </div>
@@ -39,7 +41,9 @@ export function TrackListPanel({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumb} alt="" className="mini-cover object-cover" />
               ) : (
-                <div className="mini-cover">♫</div>
+                <div className="mini-cover">
+                  <Disc3 size={16} strokeWidth={1.6} />
+                </div>
               )}
               <div className="min-w-0">
                 <b className="block truncate">{track.title}</b>

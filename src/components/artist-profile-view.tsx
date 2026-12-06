@@ -210,8 +210,8 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfileData }) {
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="grid h-full w-full place-items-center text-muted text-2xl">
-                        ♫
+                      <div className="grid h-full w-full place-items-center text-muted">
+                        <Disc3 size={28} strokeWidth={1.5} />
                       </div>
                     )}
                   </div>

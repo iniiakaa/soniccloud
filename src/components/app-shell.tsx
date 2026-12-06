@@ -6,7 +6,7 @@ import { QueueChatPanel } from "@/components/queue-chat-panel";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Topbar } from "@/components/topbar";
-import { LogIn } from "lucide-react";
+import { AudioWaveform, LogIn } from "lucide-react";
 
 export async function AppShell({ children }: { children: ReactNode }) {
   const user = await getSessionUser();
@@ -16,7 +16,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
     <div className="app-frame">
       <aside className="sidebar">
         <Link href="/" className="brand">
-          <span className="brand-mark">♫</span>
+          <span className="brand-mark">
+            <AudioWaveform size={17} strokeWidth={2.2} />
+          </span>
           <span className="min-w-0 leading-tight">
             <span className="block">
               Sonic<span className="brand-accent">Cloud</span>
@@ -61,7 +63,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
             </>
           ) : (
             <Link href="/login" className="login-link">
-              <LogIn size={17} /> <span>Masuk / Daftar</span>
+              <LogIn size={17} strokeWidth={1.85} /> <span>Masuk / Daftar</span>
             </Link>
           )}
         </div>

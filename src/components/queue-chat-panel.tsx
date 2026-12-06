@@ -6,12 +6,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUp,
+  AudioLines,
+  Disc3,
   ListMusic,
   ListPlus,
-  MessageSquare,
-  Play,
-  Radio,
-  Send,
+  MessageCircle,
+  SendHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -142,7 +142,8 @@ export function QueueChatPanel() {
         aria-label="Panel Antrean dan Obrolan"
       >
         <div className="right-panel-head">
-          <div className="right-panel-tabs" role="tablist">
+          <div className={`right-panel-tabs ${tab === "chat" ? "is-chat" : ""}`} role="tablist">
+            <span className="right-tab-indicator" aria-hidden="true" />
             <button
               type="button"
               role="tab"
@@ -150,7 +151,8 @@ export function QueueChatPanel() {
               className={`right-tab ${tab === "queue" ? "is-active" : ""}`}
               onClick={() => setTab("queue")}
             >
-              Antrean ({queue.length})
+              <ListMusic size={13} strokeWidth={tab === "queue" ? 2.2 : 1.8} />
+              <span>Antrean ({queue.length})</span>
             </button>
             <button
               type="button"
@@ -162,7 +164,8 @@ export function QueueChatPanel() {
                 setUnreadChat(0);
               }}
             >
-              Obrolan ({partyChat.length})
+              <MessageCircle size={13} strokeWidth={tab === "chat" ? 2.2 : 1.8} />
+              <span>Obrolan ({partyChat.length})</span>
               {unreadChat > 0 && <span className="right-tab-dot" />}
             </button>
           </div>
@@ -172,232 +175,258 @@ export function QueueChatPanel() {
             onClick={() => setDrawerOpen(false)}
             aria-label="Tutup panel"
           >
-            <X size={16} />
+            <X size={16} strokeWidth={1.9} />
           </button>
         </div>
 
-        {tab === "queue" ? (
-          <>
-            <div className="right-panel-subhead">
-              <span>BERIKUTNYA</span>
-              {canControl && queue.length > 1 && (
-                <button
-                  type="button"
-                  onClick={clearQueue}
-                  className="text-[11px] font-medium tracking-normal text-muted transition-colors hover:text-[var(--key-color)]"
-                >
-                  Bersihkan
-                </button>
-              )}
-            </div>
-
-            {party && (
-              <div className="right-panel-vote-hint">
-                <ArrowUp size={11} className="shrink-0" />
-                <span>Vote terbanyak otomatis naik ke atas</span>
+        <div className="right-panel-viewport">
+          <div className={`right-panel-slider ${tab === "chat" ? "is-chat" : ""}`}>
+            {/* Pane 1: Antrean */}
+            <div
+              className={`right-panel-pane ${tab === "queue" ? "is-active" : ""}`}
+              aria-hidden={tab !== "queue"}
+            >
+              <div className="right-panel-subhead">
+                <span>BERIKUTNYA</span>
+                {canControl && queue.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={clearQueue}
+                    className="text-[11px] font-medium tracking-normal text-muted transition-colors hover:text-[var(--key-color)]"
+                  >
+                    Bersihkan
+                  </button>
+                )}
               </div>
-            )}
 
-            <div className="right-panel-body">
-              {queue.length > 0 ? (
-                <div className="space-y-2">
-                  {queue.map((track, idx) => {
-                    const isActive = idx === queueIndex || (current?.id === track.id && queueIndex === idx);
-                    const thumb = getTrackThumb(track);
-                    return (
-                      <div
-                        key={`${track.id}-${idx}`}
-                        className={`queue-item-card ${isActive ? "is-active" : ""}`}
-                      >
-                        <button
-                          type="button"
-                          className="queue-item-main"
-                          disabled={!canControl}
-                          onClick={() => playQueueIndex(idx)}
-                          title={canControl ? `Putar ${track.title}` : "Hanya host yang dapat mengganti lagu"}
+              {party && (
+                <div className="right-panel-vote-hint">
+                  <ArrowUp size={11} strokeWidth={2.3} className="shrink-0" />
+                  <span>Vote terbanyak otomatis naik ke atas</span>
+                </div>
+              )}
+
+              <div className="right-panel-body">
+                {queue.length > 0 ? (
+                  <div className="space-y-2">
+                    {queue.map((track, idx) => {
+                      const isActive =
+                        idx === queueIndex || (current?.id === track.id && queueIndex === idx);
+                      const thumb = getTrackThumb(track);
+                      return (
+                        <div
+                          key={`${track.id}-${idx}`}
+                          className={`queue-item-card ${isActive ? "is-active" : ""}`}
                         >
-                          <div className="queue-item-cover">
-                            {thumb ? (
-                              <img
-                                src={thumb}
-                                alt={track.title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <Play size={14} />
+                          <button
+                            type="button"
+                            className="queue-item-main"
+                            disabled={!canControl}
+                            onClick={() => playQueueIndex(idx)}
+                            title={
+                              canControl
+                                ? `Putar ${track.title}`
+                                : "Hanya host yang dapat mengganti lagu"
+                            }
+                          >
+                            <div className="queue-item-cover">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={track.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <Disc3 size={15} strokeWidth={1.7} />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 text-left">
+                              <b
+                                className={`block truncate text-[12.5px] ${
+                                  isActive ? "text-[var(--key-color)]" : ""
+                                }`}
+                              >
+                                {track.title}
+                              </b>
+                              <span className="block truncate text-[11px] text-muted">
+                                {track.artist}
+                                {track.addedBy ? ` · oleh ${track.addedBy}` : ""}
+                              </span>
+                            </div>
+                          </button>
+                          <div className="queue-item-actions">
+                            {!(party && idx > queueIndex) && (
+                              <span className="text-[11px] tabular-nums text-muted">
+                                {formatDuration(track.durationSeconds)}
+                              </span>
                             )}
-                          </div>
-                          <div className="min-w-0 flex-1 text-left">
-                            <b className={`block truncate text-[12.5px] ${isActive ? "text-[var(--key-color)]" : ""}`}>
-                              {track.title}
-                            </b>
-                            <span className="block truncate text-[11px] text-muted">
-                              {track.artist}
-                              {track.addedBy ? ` · oleh ${track.addedBy}` : ""}
-                            </span>
-                          </div>
-                        </button>
-                        <div className="queue-item-actions">
-                          {!(party && idx > queueIndex) && (
-                            <span className="text-[11px] tabular-nums text-muted">
-                              {formatDuration(track.durationSeconds)}
-                            </span>
-                          )}
-                          {party && idx > queueIndex ? (
-                            <button
-                              type="button"
-                              className={`queue-vote-btn ${
-                                partyMember && track.votedBy?.includes(partyMember.userId)
-                                  ? "is-voted"
-                                  : ""
-                              }`}
-                              title="Vote lagu agar naik antrean"
-                              onClick={() => voteQueueItem(idx)}
-                            >
-                              <ArrowUp size={11} className="shrink-0" />
-                              <span>{track.votes || 0}</span>
-                            </button>
-                          ) : (
-                            canControl &&
-                            idx > 0 && (
+                            {party && idx > queueIndex ? (
+                              <button
+                                type="button"
+                                className={`queue-vote-btn ${
+                                  partyMember && track.votedBy?.includes(partyMember.userId)
+                                    ? "is-voted"
+                                    : ""
+                                }`}
+                                title="Vote lagu agar naik antrean"
+                                onClick={() => voteQueueItem(idx)}
+                              >
+                                <ArrowUp size={11} strokeWidth={2.2} className="shrink-0" />
+                                <span>{track.votes || 0}</span>
+                              </button>
+                            ) : (
+                              canControl &&
+                              idx > 0 && (
+                                <button
+                                  type="button"
+                                  className="queue-mini-btn"
+                                  title="Naikkan urutan"
+                                  onClick={() => moveQueueItem(idx, idx - 1)}
+                                >
+                                  <ArrowUp size={12} strokeWidth={2.1} />
+                                </button>
+                              )
+                            )}
+                            {canControl && !isActive && (
                               <button
                                 type="button"
                                 className="queue-mini-btn"
-                                title="Naikkan urutan"
-                                onClick={() => moveQueueItem(idx, idx - 1)}
+                                title="Hapus dari antrean"
+                                onClick={() => removeFromQueue(idx)}
                               >
-                                <ArrowUp size={12} />
+                                <Trash2 size={12} strokeWidth={1.9} />
                               </button>
-                            )
-                          )}
-                          {canControl && !isActive && (
-                            <button
-                              type="button"
-                              className="queue-mini-btn"
-                              title="Hapus dari antrean"
-                              onClick={() => removeFromQueue(idx)}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="right-panel-empty">
-                  <ListMusic size={26} className="text-muted opacity-70" />
-                  <p className="font-semibold text-[13px]">Antrean masih kosong</p>
-                  <p className="text-xs text-muted">
-                    Putar atau tambahkan lagu dari Katalog YouTube Music untuk menyusun antrean.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="right-panel-foot">
-              <button
-                type="button"
-                className="button button-primary w-full"
-                onClick={handleAddTrackAction}
-              >
-                <ListPlus size={15} />
-                <span>Tambah Lagu ke Antrean</span>
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="right-panel-subhead">
-              <span>{party ? `OBROLAN PARTY ${party.code}` : "RUANG OBROLAN"}</span>
-              {party && (
-                <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                  <span
-                    className={`inline-block h-2 w-2 rounded-full ${partyConnected ? "bg-[var(--key-color)]" : "bg-[var(--text-tertiary)]"}`}
-                  />
-                  {onlineCount} online
-                </span>
-              )}
-            </div>
-
-            <div className="right-panel-body">
-              {party ? (
-                partyChat.length > 0 ? (
-                  <div className="space-y-2.5">
-                    {partyChat.map((msg) => {
-                      const mine = msg.memberId === partyMember?.memberId;
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`chat-bubble-row ${mine ? "is-mine" : ""}`}
-                        >
-                          <div className="chat-bubble-meta">
-                            <span className="font-semibold truncate max-w-[140px]">
-                              {mine ? "Kamu" : msg.displayName}
-                            </span>
-                            <span className="text-[10px] text-muted tabular-nums">
-                              {formatChatTime(msg.sentAtMs)}
-                            </span>
+                            )}
                           </div>
-                          <div className="chat-bubble-body">{msg.message}</div>
                         </div>
                       );
                     })}
-                    <div ref={chatEndRef} />
                   </div>
                 ) : (
                   <div className="right-panel-empty">
-                    <MessageSquare size={26} className="text-muted opacity-70" />
-                    <p className="font-semibold text-[13px]">Belum ada pesan</p>
+                    <ListMusic size={26} strokeWidth={1.6} className="text-muted opacity-70" />
+                    <p className="font-semibold text-[13px]">Antrean masih kosong</p>
                     <p className="text-xs text-muted">
-                      Kirim pesan atau sapa teman yang sedang mendengarkan bersama di ruang ini.
+                      Putar atau tambahkan lagu dari Katalog YouTube Music untuk menyusun antrean.
                     </p>
                   </div>
-                )
-              ) : (
-                <div className="right-panel-empty">
-                  <Radio size={26} className="text-[var(--key-color)] opacity-85" />
-                  <p className="font-semibold text-[13px]">Obrolan Listen Together</p>
-                  <p className="text-xs text-muted">
-                    Buat atau gabung ke ruang Party untuk mengobrol langsung sambil memutar musik serempak.
-                  </p>
-                </div>
-              )}
+                )}
+              </div>
+
+              <div className="right-panel-foot">
+                <button
+                  type="button"
+                  className="button button-primary w-full"
+                  onClick={handleAddTrackAction}
+                >
+                  <ListPlus size={15} strokeWidth={2} />
+                  <span>Tambah Lagu ke Antrean</span>
+                </button>
+              </div>
             </div>
 
-            <div className="right-panel-foot">
-              {party ? (
-                <form className="flex items-center gap-2" onSubmit={handleSendChat}>
-                  <input
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Tulis pesan obrolan..."
-                    maxLength={500}
-                    className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="button button-primary button-small"
-                    disabled={!partyConnected || !chatInput.trim()}
-                    aria-label="Kirim pesan"
+            {/* Pane 2: Obrolan */}
+            <div
+              className={`right-panel-pane ${tab === "chat" ? "is-active" : ""}`}
+              aria-hidden={tab !== "chat"}
+            >
+              <div className="right-panel-subhead">
+                <span>{party ? `OBROLAN PARTY ${party.code}` : "RUANG OBROLAN"}</span>
+                {party && (
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium tracking-normal text-muted">
+                    <span
+                      className={`inline-block h-2 w-2 rounded-full ${
+                        partyConnected ? "bg-[var(--key-color)]" : "bg-[var(--text-tertiary)]"
+                      }`}
+                    />
+                    {onlineCount} online
+                  </span>
+                )}
+              </div>
+
+              <div className="right-panel-body">
+                {party ? (
+                  partyChat.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {partyChat.map((msg) => {
+                        const mine = msg.memberId === partyMember?.memberId;
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`chat-bubble-row ${mine ? "is-mine" : ""}`}
+                          >
+                            <div className="chat-bubble-meta">
+                              <span className="font-semibold truncate max-w-[140px]">
+                                {mine ? "Kamu" : msg.displayName}
+                              </span>
+                              <span className="text-[10px] text-muted tabular-nums">
+                                {formatChatTime(msg.sentAtMs)}
+                              </span>
+                            </div>
+                            <div className="chat-bubble-body">{msg.message}</div>
+                          </div>
+                        );
+                      })}
+                      <div ref={chatEndRef} />
+                    </div>
+                  ) : (
+                    <div className="right-panel-empty">
+                      <MessageCircle size={26} strokeWidth={1.6} className="text-muted opacity-70" />
+                      <p className="font-semibold text-[13px]">Belum ada pesan</p>
+                      <p className="text-xs text-muted">
+                        Kirim pesan atau sapa teman yang sedang mendengarkan bersama di ruang ini.
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <div className="right-panel-empty">
+                    <AudioLines
+                      size={26}
+                      strokeWidth={1.7}
+                      className="text-[var(--key-color)] opacity-85"
+                    />
+                    <p className="font-semibold text-[13px]">Obrolan Listen Together</p>
+                    <p className="text-xs text-muted">
+                      Buat atau gabung ke ruang Party untuk mengobrol langsung sambil memutar musik
+                      serempak.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="right-panel-foot">
+                {party ? (
+                  <form className="flex items-center gap-2" onSubmit={handleSendChat}>
+                    <input
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Tulis pesan obrolan..."
+                      maxLength={500}
+                      className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="button button-primary button-small"
+                      disabled={!partyConnected || !chatInput.trim()}
+                      aria-label="Kirim pesan"
+                    >
+                      <SendHorizontal size={14} strokeWidth={2.1} />
+                    </button>
+                  </form>
+                ) : (
+                  <Link
+                    href="/party"
+                    className="button button-primary w-full"
+                    onClick={() => setDrawerOpen(false)}
                   >
-                    <Send size={14} />
-                  </button>
-                </form>
-              ) : (
-                <Link
-                  href="/party"
-                  className="button button-primary w-full"
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  <Radio size={15} />
-                  <span>Buka Ruang Dengar Bareng</span>
-                </Link>
-              )}
+                    <AudioLines size={15} strokeWidth={2} />
+                    <span>Buka Ruang Dengar Bareng</span>
+                  </Link>
+                )}
+              </div>
             </div>
-          </>
-        )}
+          </div>
+        </div>
       </aside>
     </>
   );

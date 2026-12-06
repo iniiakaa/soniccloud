@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Music2 } from "lucide-react";
 import { SongCard, type CardSong } from "@/components/song-card";
 
 export function SongGrid({
@@ -11,7 +12,9 @@ export function SongGrid({
   if (!songs.length) {
     return (
       <div className="empty-state">
-        <div className="empty-icon">♫</div>
+        <div className="empty-icon">
+          <Music2 size={28} strokeWidth={1.6} />
+        </div>
         <h3>Belum ada musik</h3>
         <p>{empty}</p>
       </div>

@@ -721,7 +721,11 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
                           }`}
                         >
                           <span className="flex w-5 shrink-0 items-center justify-center text-xs font-bold text-white/50">
-                            {active ? "▶" : idx + 1}
+                            {active ? (
+                              <Play size={11} fill="currentColor" strokeWidth={0} className="text-[#e39b57]" />
+                            ) : (
+                              idx + 1
+                            )}
                           </span>
                           <div className="min-w-0 flex-1">
                             <div

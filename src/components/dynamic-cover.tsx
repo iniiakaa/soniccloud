@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useState } from "react";
-import { Maximize2 } from "lucide-react";
+import { Disc3, Maximize2 } from "lucide-react";
 import type { Track } from "@/components/player-provider";
 
 type DynamicCoverProps = {
@@ -71,7 +71,7 @@ export const DynamicCover = forwardRef<HTMLDivElement, DynamicCoverProps>(
             </>
           ) : (
             <div className="dynamic-cover-fallback" aria-hidden="true">
-              <span>♫</span>
+              <Disc3 size={mode === "fullscreen" ? 64 : 16} strokeWidth={1.5} />
             </div>
           )}
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SongGrid } from "@/components/song-grid";
 import { fetchGoApi } from "@/lib/go-api";
-import { ListMusic, Music2, Radio, Search, Sparkles, TrendingUp } from "lucide-react";
+import { AudioLines, Disc3, ListMusic, Music2, Search, Sparkles, TrendingUp } from "lucide-react";
 
 type SongItem = {
   id: string;
@@ -59,19 +59,19 @@ export default async function HomePage() {
           </p>
           <div className="flex flex-wrap gap-3 mt-5">
             <Link href="/search" className="button button-primary">
-              <Search size={15} /> Jelajahi &amp; Cari Lagu
+              <Search size={15} strokeWidth={2} /> Jelajahi &amp; Cari Lagu
             </Link>
             <Link href="/party" className="button button-outline">
-              <Radio size={15} /> Listen Together
+              <AudioLines size={15} strokeWidth={2} /> Listen Together
             </Link>
           </div>
         </div>
         <div className="relative z-10 hidden md:block">
           <div
             className="grid place-items-center rounded-2xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] text-[var(--key-color)] shadow-inner"
-            style={{ width: 118, height: 118, fontSize: 52 }}
+            style={{ width: 118, height: 118 }}
           >
-            ♫
+            <Disc3 size={52} strokeWidth={1.5} />
           </div>
         </div>
       </section>

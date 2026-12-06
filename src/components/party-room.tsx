@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import Link from "next/link";
 import {
+  Disc3,
   Heart,
   Mic2,
   Pause,
@@ -591,7 +592,9 @@ export function PartyRoom({
                         {thumb ? (
                           <img src={thumb} alt={s.title} className="h-full w-full object-cover" />
                         ) : (
-                          <div className="grid h-full w-full place-items-center text-muted">♫</div>
+                          <div className="grid h-full w-full place-items-center text-muted">
+                            <Disc3 size={18} strokeWidth={1.6} />
+                          </div>
                         )}
                       </div>
                       <div className="min-w-0">
