@@ -35,6 +35,7 @@ const (
 	ActionSetTrack           = "setTrack"
 	ActionSetQueue           = "setQueue"
 	ActionQueueAdd           = "queueAdd"
+	ActionQueueAddBatch      = "queueAddBatch"
 	ActionQueueRemove        = "queueRemove"
 	ActionQueueClear         = "queueClear"
 	ActionQueueMove          = "queueMove"
@@ -53,9 +54,10 @@ var RestrictableControlActions = map[string]bool{
 	ActionPause:       true,
 	ActionSeek:        true,
 	ActionSetTrack:    true,
-	ActionSetQueue:    true,
-	ActionQueueAdd:    true,
-	ActionQueueRemove: true,
+	ActionSetQueue:      true,
+	ActionQueueAdd:      true,
+	ActionQueueAddBatch: true,
+	ActionQueueRemove:   true,
 	ActionQueueClear:  true,
 	ActionQueueMove:   true,
 	ActionNext:        true,

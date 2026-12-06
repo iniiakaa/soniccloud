@@ -2584,11 +2584,183 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px 8px 16px;
+  padding: 6px 8px 6px 8px;
   border-radius: 999px;
   border: 1px solid var(--neu-border);
   background: var(--neu-surface);
   box-shadow: var(--neu-shadow-raised);
+}
+
+.party-search-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--neu-surface-inset);
+  box-shadow: var(--neu-shadow-inset);
+  flex-shrink: 0;
+}
+
+.party-search-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.party-search-mode-btn.is-active {
+  background: var(--neu-surface);
+  color: var(--text-heading);
+  box-shadow: var(--neu-shadow-sm);
+}
+
+/* ---- Sonic AI DJ Modal & Chips (Monochrome) ---- */
+
+.ai-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.ai-modal-card {
+  width: min(540px, 100%);
+  max-height: min(82vh, 660px);
+  overflow-y: auto;
+  border-radius: 22px;
+  border: 1px solid var(--neu-border);
+  background: var(--page-bg-elevated);
+  box-shadow: var(--neu-shadow-float);
+  padding: 20px;
+  animation: searchPanelIn 280ms var(--ease-spring-soft) both;
+}
+
+.ai-modal-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--btn-primary-curtain);
+  color: var(--key-fg);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: var(--neu-shadow-sm);
+}
+
+.ai-mood-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--divider);
+  background: var(--neu-surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, transform 0.2s var(--ease-spring);
+}
+
+.ai-mood-chip:hover:not(:disabled) {
+  border-color: var(--key-tint-border);
+  color: var(--text-heading);
+  transform: translateY(-1px);
+}
+
+.ai-prompt-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--divider);
+  background: var(--neu-surface-inset);
+  box-shadow: var(--neu-shadow-inset);
+}
+
+.ai-prompt-box:focus-within {
+  border-color: var(--key-color);
+  box-shadow: var(--neu-shadow-inset), 0 0 0 2px var(--key-tint-bg);
+}
+
+.ai-count-chip {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--divider);
+  background: var(--neu-surface-inset);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.ai-count-chip.is-active {
+  background: var(--key-bg);
+  color: var(--key-fg);
+  border-color: transparent;
+}
+
+.ai-reply-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--key-tint-border);
+  background: var(--key-tint-bg);
+}
+
+.ai-reply-box.is-guard {
+  border-color: var(--divider);
+  background: var(--neu-surface-inset);
+}
+
+.ai-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.ai-track-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--neu-border);
+  background: var(--neu-surface);
+}
+
+.ai-chat-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--key-tint-border);
+  background: var(--key-tint-bg);
+  color: var(--text-primary);
+  font-size: 11px;
 }
 
 .party-hero-player {

@@ -761,6 +761,38 @@ func (p *Party) ApplyControl(actorID string, in ControlInput) (ControlOutcome, e
 		p.State.UpdatedAtMs = nowMs
 		out.QueueChanged = true
 
+	case protocol.ActionQueueAddBatch:
+		if len(in.Queue) == 0 {
+			return out, newPartyError(http.StatusBadRequest, "invalid_track", "Daftar track tidak valid.")
+		}
+		available := p.cfg.JamMaxQueueLength - len(p.State.Queue)
+		if available <= 0 {
+			return out, newPartyError(http.StatusConflict, "queue_full", "Antrean party sudah penuh.")
+		}
+		toAdd := in.Queue
+		if len(toAdd) > available {
+			toAdd = toAdd[:available]
+		}
+		wasEmpty := p.State.Track == nil && len(p.State.Queue) == 0
+		p.State.Queue = append(p.State.Queue, toAdd...)
+		if wasEmpty && len(p.State.Queue) > 0 {
+			p.State.QueueIndex = 0
+			p.State.Track = p.State.Queue[0]
+			p.State.PositionMs = 0
+			if in.Play != nil && *in.Play {
+				p.State.IsPlaying = true
+				p.State.AnchorMs = nowMs + lead
+			} else {
+				p.State.AnchorMs = nowMs
+			}
+			p.State.Seq++
+			out.StateChanged = true
+		}
+		p.State.QueueSeq++
+		p.State.UpdatedBy = actorPtr
+		p.State.UpdatedAtMs = nowMs
+		out.QueueChanged = true
+
 	case protocol.ActionQueueRemove:
 		if in.Index == nil {
 			return out, newPartyError(http.StatusBadRequest, "missing_index", "index wajib diisi.")

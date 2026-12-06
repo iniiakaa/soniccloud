@@ -21,6 +21,9 @@ type Config struct {
 	GoogleClientID          string
 	GoogleClientSecret      string
 	GoogleRedirectURL       string
+	GeminiAPIKey            string
+	GeminiModel             string
+	GeminiBaseURL           string
 	JamMaxMembers           int
 	JamStateHeartbeatMs     int
 	JamPlayLeadMs           int
@@ -72,6 +75,13 @@ func Load() Config {
 		tokenEncKey = authSecret
 	}
 
+	geminiAPIKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+	if geminiAPIKey == "" {
+		geminiAPIKey = strings.TrimSpace(os.Getenv("GOOGLE_AI_API_KEY"))
+	}
+	geminiModel := getString("GEMINI_MODEL", "gemini-2.5-flash")
+	geminiBaseURL := strings.TrimRight(getString("GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com"), "/")
+
 	return Config{
 		Port:                    port,
 		DatabaseURL:             strings.TrimSpace(os.Getenv("DATABASE_URL")),
@@ -84,6 +94,9 @@ func Load() Config {
 		GoogleClientID:          strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
 		GoogleClientSecret:      strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
 		GoogleRedirectURL:       strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL")),
+		GeminiAPIKey:            geminiAPIKey,
+		GeminiModel:             geminiModel,
+		GeminiBaseURL:           geminiBaseURL,
 		JamMaxMembers:           getInt("JAM_MAX_MEMBERS", 5),
 		JamStateHeartbeatMs:     getInt("JAM_STATE_HEARTBEAT_MS", 5000),
 		JamPlayLeadMs:           getInt("JAM_PLAY_LEAD_MS", 350),

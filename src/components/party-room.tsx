@@ -4,8 +4,10 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import Link from "next/link";
 import {
+  Check,
   Disc3,
   Heart,
+  ListPlus,
   Mic2,
   Pause,
   Play,
@@ -17,10 +19,16 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
+import {
+  aiTrackToPlayerTrack,
+  requestAIDJ,
+  type AIQueueResponse,
+} from "@/components/ai-dj-modal";
 import { DynamicCover } from "@/components/dynamic-cover";
 import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
 import { formatDuration, getArtistHref } from "@/lib/format";
@@ -77,6 +85,7 @@ export function PartyRoom({
 }) {
   const {
     current,
+    queue,
     isPlaying,
     currentTime,
     duration,
@@ -105,6 +114,7 @@ export function PartyRoom({
     joinParty,
     play,
     addToQueue,
+    addManyToQueue,
   } = usePlayer();
 
   const [maxMembers, setMaxMembers] = useState(5);
@@ -114,11 +124,14 @@ export function PartyRoom({
   const [busy, setBusy] = useState(false);
 
   const [catalog, setCatalog] = useState<CatalogSong[]>([]);
+  const [searchMode, setSearchMode] = useState<"search" | "ai">("search");
   const [ytQuery, setYtQuery] = useState("");
   const [ytResults, setYtResults] = useState<YTResult[]>([]);
   const [ytSearchKey, setYtSearchKey] = useState(0);
   const [ytBusy, setYtBusy] = useState(false);
   const [ytError, setYtError] = useState("");
+  const [aiResult, setAiResult] = useState<AIQueueResponse | null>(null);
+  const [aiAddedAll, setAiAddedAll] = useState(false);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
   const [favBusy, setFavBusy] = useState(false);
 
@@ -219,6 +232,22 @@ export function PartyRoom({
     if (!q) return;
     setYtBusy(true);
     setYtError("");
+    if (searchMode === "ai") {
+      setAiAddedAll(false);
+      try {
+        const res = await requestAIDJ({ prompt: q, count: 5, current, queue });
+        setAiResult(res);
+        setYtResults([]);
+        setYtSearchKey((k) => k + 1);
+      } catch (err) {
+        setYtError(err instanceof Error ? err.message : "Gagal menghubungi Sonic AI DJ.");
+        setAiResult(null);
+      } finally {
+        setYtBusy(false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&mode=music`);
       const data = await res.json();
@@ -227,6 +256,7 @@ export function PartyRoom({
         setYtResults([]);
         return;
       }
+      setAiResult(null);
       setYtResults(Array.isArray(data) ? data : []);
       setYtSearchKey((k) => k + 1);
     } catch {
@@ -299,45 +329,208 @@ export function PartyRoom({
       <div className="space-y-5">
         {partyError && <p className="form-error">{partyError}</p>}
 
-        {/* Inline YouTube Search Pill */}
-        <form onSubmit={handleInlineSearch} className="party-search-pill">
-          <Search size={16} className="text-muted shrink-0" />
-          <input
-            id="party-quick-search"
-            value={ytQuery}
-            onChange={(e) => setYtQuery(e.target.value)}
-            placeholder="Cari lagu di YouTube Music atau tempel tautan untuk tambah ke antrean..."
-            className="flex-1 min-w-0 bg-transparent text-sm outline-none"
-          />
-          {ytResults.length > 0 && (
+        {/* Inline YouTube Search / Sonic AI DJ Pill */}
+        <div className="space-y-2.5">
+          <form onSubmit={handleInlineSearch} className="party-search-pill">
+            <div className="party-search-mode-group" role="tablist" aria-label="Mode pencarian">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={searchMode === "search"}
+                className={`party-search-mode-btn ${searchMode === "search" ? "is-active" : ""}`}
+                onClick={() => {
+                  setSearchMode("search");
+                  setYtError("");
+                }}
+              >
+                <Search size={13} />
+                <span>Cari</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={searchMode === "ai"}
+                className={`party-search-mode-btn ${searchMode === "ai" ? "is-active" : ""}`}
+                onClick={() => {
+                  setSearchMode("ai");
+                  setYtError("");
+                }}
+              >
+                <Sparkles size={13} />
+                <span>AI DJ</span>
+              </button>
+            </div>
+            <input
+              id="party-quick-search"
+              value={ytQuery}
+              onChange={(e) => setYtQuery(e.target.value)}
+              maxLength={searchMode === "ai" ? 220 : 180}
+              placeholder={
+                searchMode === "ai"
+                  ? "Tulis mood lagu (contoh: 5 lagu chill hujan malam)..."
+                  : "Cari lagu di YouTube Music atau tempel tautan..."
+              }
+              className="flex-1 min-w-0 bg-transparent text-sm outline-none"
+            />
+            {(ytResults.length > 0 || aiResult) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setYtResults([]);
+                  setAiResult(null);
+                  setYtQuery("");
+                }}
+                className="small-action"
+                title="Tutup hasil"
+              >
+                <X size={15} />
+              </button>
+            )}
             <button
-              type="button"
-              onClick={() => {
-                setYtResults([]);
-                setYtQuery("");
-              }}
-              className="small-action"
-              title="Tutup hasil pencarian"
+              type="submit"
+              className="button button-primary button-small"
+              disabled={ytBusy || !ytQuery.trim()}
             >
-              <X size={15} />
+              {ytBusy
+                ? searchMode === "ai"
+                  ? "Meracik..."
+                  : "Mencari..."
+                : searchMode === "ai"
+                  ? "Minta AI"
+                  : "Cari"}
             </button>
+          </form>
+
+          {searchMode === "ai" && !aiResult && !ytBusy && (
+            <div className="flex flex-wrap items-center gap-1.5 px-1">
+              {[
+                ...(current ? [`Sesuai lagu ${current.title} - ${current.artist}`] : []),
+                "Chill malam hujan",
+                "Upbeat buat party",
+                "Indie Indo santai",
+                "Lofi fokus belajar",
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setYtQuery(chip)}
+                  className="ai-mood-chip"
+                >
+                  <Sparkles size={11} />
+                  <span>{chip}</span>
+                </button>
+              ))}
+            </div>
           )}
-          <button
-            type="submit"
-            className="button button-primary button-small"
-            disabled={ytBusy || !ytQuery.trim()}
-          >
-            {ytBusy ? "Mencari..." : "Cari"}
-          </button>
-        </form>
+        </div>
 
         {ytError && <p className="form-error">{ytError}</p>}
 
         {ytBusy && (
-          <section className="panel space-y-2.5 search-results-wrap" aria-label="Memuat hasil pencarian">
+          <section className="panel space-y-2.5 search-results-wrap" aria-label="Memuat hasil">
             <div className="search-skeleton-row" />
             <div className="search-skeleton-row" />
             <div className="search-skeleton-row" />
+          </section>
+        )}
+
+        {!ytBusy && aiResult && (
+          <section key={`ai-${ytSearchKey}`} className="panel space-y-3 search-results-wrap">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles size={15} className="text-[var(--key-color)]" />
+                <h2 className="panel-title mb-0">
+                  {aiResult.intent === "recommend_music"
+                    ? "Rekomendasi Sonic AI DJ"
+                    : aiResult.intent === "small_talk"
+                      ? "Sonic AI DJ"
+                      : "Khusus Konteks Musik"}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                {aiResult.intent === "recommend_music" && aiResult.tracks.length > 0 && canControl && (
+                  <button
+                    type="button"
+                    className="button button-primary button-small"
+                    disabled={aiAddedAll}
+                    onClick={() => {
+                      const label = partyMember?.displayName
+                        ? `AI DJ · ${partyMember.displayName}`
+                        : "AI DJ";
+                      addManyToQueue(
+                        aiResult.tracks.map((t) => aiTrackToPlayerTrack(t, label)),
+                        label,
+                      );
+                      setAiAddedAll(true);
+                    }}
+                  >
+                    {aiAddedAll ? <Check size={13} /> : <ListPlus size={13} />}
+                    <span>
+                      {aiAddedAll ? "Semua Masuk Antrean" : `Tambah Semua (${aiResult.tracks.length})`}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAiResult(null)}
+                  className="text-xs text-muted hover:text-[var(--key-color)]"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-primary)]">{aiResult.reply}</p>
+            {aiResult.intent === "recommend_music" && aiResult.tracks.length > 0 && (
+              <div className="divide-y divide-[var(--divider-soft)]">
+                {aiResult.tracks.map((item, idx) => {
+                  const label = partyMember?.displayName
+                    ? `AI DJ · ${partyMember.displayName}`
+                    : "AI DJ";
+                  const track = aiTrackToPlayerTrack(item, label);
+                  return (
+                    <div
+                      key={item.videoId}
+                      className="data-row search-result-row"
+                      style={{ "--row-index": idx } as CSSProperties}
+                    >
+                      <div className="song-row-main">
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={item.title}
+                          className="mini-cover object-cover"
+                        />
+                        <div className="min-w-0">
+                          <b className="block truncate">{item.title}</b>
+                          <span className="text-xs text-muted block truncate">
+                            {item.artist}
+                            {item.durationSeconds > 0 ? ` · ${formatDuration(item.durationSeconds)}` : ""}
+                            {item.reason ? ` — ${item.reason}` : ""}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          type="button"
+                          className="button button-primary button-small"
+                          disabled={!canControl}
+                          onClick={() => play(track)}
+                        >
+                          <Play size={13} fill="currentColor" /> Putar
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-outline button-small"
+                          disabled={!canControl}
+                          onClick={() => addToQueue(track)}
+                        >
+                          <Plus size={13} /> Antrean
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 

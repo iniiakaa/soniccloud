@@ -12,10 +12,12 @@ import {
   ListPlus,
   MessageCircle,
   SendHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
+import { AIDJModal, aiTrackToPlayerTrack, requestAIDJ } from "@/components/ai-dj-modal";
 import { formatDuration } from "@/lib/format";
 
 function getTrackThumb(track: Track): string {
@@ -64,6 +66,7 @@ export function QueueChatPanel() {
     queue,
     queueIndex,
     playQueueIndex,
+    addManyToQueue,
     removeFromQueue,
     moveQueueItem,
     voteQueueItem,
@@ -77,7 +80,10 @@ export function QueueChatPanel() {
 
   const [tab, setTab] = useState<"queue" | "chat">("queue");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
+  const [aiChatBusy, setAiChatBusy] = useState(false);
+  const [aiChatNotice, setAiChatNotice] = useState<{ intent: string; text: string } | null>(null);
   const [unreadChat, setUnreadChat] = useState(0);
   const prevChatLenRef = useRef(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -119,10 +125,60 @@ export function QueueChatPanel() {
     router.push("/search");
   }
 
-  function handleSendChat(e: FormEvent) {
+  async function handleSendChat(e: FormEvent) {
     e.preventDefault();
     const trimmed = chatInput.trim();
     if (!trimmed) return;
+
+    const aiCmdMatch = trimmed.match(/^\/(?:ai|dj)(?:\s+([\s\S]*))?$/i);
+    if (aiCmdMatch) {
+      const aiPrompt = (aiCmdMatch[1] || "").trim();
+      if (!aiPrompt) {
+        setAiChatNotice({
+          intent: "small_talk",
+          text: "Ketik mood setelah /ai, contoh: /ai 5 lagu chill hujan malam",
+        });
+        return;
+      }
+      if (aiChatBusy) return;
+      if (sendPartyChat(trimmed)) {
+        setChatInput("");
+      }
+      setAiChatBusy(true);
+      setAiChatNotice(null);
+      try {
+        const res = await requestAIDJ({ prompt: aiPrompt, count: 5, current, queue });
+        if (res.intent === "recommend_music" && res.tracks.length > 0) {
+          if (canControl) {
+            const label = partyMember?.displayName ? `AI DJ · ${partyMember.displayName}` : "AI DJ";
+            const mapped = res.tracks.map((t) => aiTrackToPlayerTrack(t, label));
+            addManyToQueue(mapped, label);
+            const previewNames = res.tracks
+              .slice(0, 3)
+              .map((t) => t.title)
+              .join(", ");
+            const suffix = res.tracks.length > 3 ? ` +${res.tracks.length - 3} lainnya` : "";
+            sendPartyChat(`AI DJ: ${res.reply} (+${res.tracks.length} lagu: ${previewNames}${suffix})`);
+          } else {
+            setAiChatNotice({
+              intent: "out_of_scope",
+              text: "Mode Khusus Host aktif — hanya host yang dapat menambah lagu AI ke antrean.",
+            });
+          }
+        } else {
+          setAiChatNotice({ intent: res.intent, text: res.reply });
+        }
+      } catch (err) {
+        setAiChatNotice({
+          intent: "out_of_scope",
+          text: err instanceof Error ? err.message : "Gagal menghubungi Sonic AI DJ.",
+        });
+      } finally {
+        setAiChatBusy(false);
+      }
+      return;
+    }
+
     if (sendPartyChat(trimmed)) {
       setChatInput("");
     }
@@ -313,14 +369,23 @@ export function QueueChatPanel() {
                 )}
               </div>
 
-              <div className="right-panel-foot">
+              <div className="right-panel-foot flex items-center gap-2">
                 <button
                   type="button"
-                  className="button button-primary w-full"
+                  className="button button-primary flex-1 min-w-0 px-3"
                   onClick={handleAddTrackAction}
                 >
-                  <ListPlus size={15} strokeWidth={2} />
-                  <span>Tambah Lagu ke Antrean</span>
+                  <ListPlus size={14} strokeWidth={2} className="shrink-0" />
+                  <span className="truncate">Tambah Lagu</span>
+                </button>
+                <button
+                  type="button"
+                  className="button button-outline shrink-0 px-3"
+                  onClick={() => setAiModalOpen(true)}
+                  title="Minta Sonic AI DJ meracik lagu berdasarkan mood"
+                >
+                  <Sparkles size={14} strokeWidth={2} />
+                  <span>AI DJ</span>
                 </button>
               </div>
             </div>
@@ -394,20 +459,40 @@ export function QueueChatPanel() {
                 )}
               </div>
 
-              <div className="right-panel-foot">
+              <div className="right-panel-foot space-y-2">
+                {aiChatBusy && (
+                  <div className="ai-chat-banner">
+                    <Sparkles size={12} className="shrink-0 animate-pulse" />
+                    <span>Sonic AI DJ sedang meracik lagu...</span>
+                  </div>
+                )}
+                {!aiChatBusy && aiChatNotice && (
+                  <div className="ai-chat-banner">
+                    <Sparkles size={12} className="shrink-0 mt-0.5" />
+                    <span className="flex-1 min-w-0 leading-snug">{aiChatNotice.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAiChatNotice(null)}
+                      className="shrink-0 text-muted hover:text-[var(--text-primary)]"
+                      aria-label="Tutup pesan AI"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
                 {party ? (
                   <form className="flex items-center gap-2" onSubmit={handleSendChat}>
                     <input
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Tulis pesan obrolan..."
+                      placeholder="Pesan atau /ai <mood>..."
                       maxLength={500}
                       className="flex-1 min-w-0 rounded-full border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3.5 py-2 text-xs outline-none"
                     />
                     <button
                       type="submit"
                       className="button button-primary button-small"
-                      disabled={!partyConnected || !chatInput.trim()}
+                      disabled={!partyConnected || !chatInput.trim() || aiChatBusy}
                       aria-label="Kirim pesan"
                     >
                       <SendHorizontal size={14} strokeWidth={2.1} />
@@ -428,6 +513,7 @@ export function QueueChatPanel() {
           </div>
         </div>
       </aside>
+      <AIDJModal open={aiModalOpen} onClose={() => setAiModalOpen(false)} />
     </>
   );
 }

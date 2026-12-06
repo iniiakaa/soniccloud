@@ -456,7 +456,7 @@ func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memb
 		in.Track = resolved
 	}
 
-	if frame.Action == protocol.ActionSetQueue {
+	if frame.Action == protocol.ActionSetQueue || frame.Action == protocol.ActionQueueAddBatch {
 		resolvedQueue := make([]*protocol.Track, 0, len(frame.Queue))
 		for _, item := range frame.Queue {
 			resolved, err := h.resolvePublishedTrack(ctx, item)

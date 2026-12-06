@@ -38,6 +38,7 @@ func main() {
 	authHandler := handlers.NewAuthHandler(cfg, pool)
 	googleAuthHandler := handlers.NewGoogleAuthHandler(cfg, pool)
 	youtubeHandler := handlers.NewYouTubeHandler(pool, authSvc)
+	aiQueueHandler := handlers.NewAIQueueHandler(cfg, youtubeHandler)
 	lyricsHandler := handlers.NewLyricsHandler()
 	playlistHandler := handlers.NewPlaylistHandler(pool)
 	recommendationHandler := handlers.NewRecommendationHandler(pool, authSvc, youtubeHandler)
@@ -101,6 +102,10 @@ func main() {
 	mux.HandleFunc("GET /api/youtube/artist", youtubeHandler.ArtistProfile)
 	mux.HandleFunc("GET /api/youtube/release", youtubeHandler.ReleaseTracks)
 	mux.HandleFunc("GET /api/lyrics", lyricsHandler.Get)
+
+	// Sonic AI DJ (Google AI Studio / Gemini + InnerTube Resolver)
+	mux.HandleFunc("GET /api/ai/status", aiQueueHandler.Status)
+	mux.HandleFunc("POST /api/ai/queue-suggest", aiQueueHandler.Suggest)
 
 	// Playlists
 	mux.HandleFunc("GET /api/playlists", authSvc.RequireUser(playlistHandler.List))

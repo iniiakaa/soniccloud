@@ -94,6 +94,7 @@ type PlayerContextValue = {
   playQueue: (tracks: Track[], startIndex?: number) => void;
   playQueueIndex: (index: number) => void;
   addToQueue: (track: Track) => void;
+  addManyToQueue: (tracks: Track[], addedByLabel?: string) => void;
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
   voteQueueItem: (index: number) => void;
@@ -166,6 +167,7 @@ function toPartyTrack(track: Track): PartyTrack {
     genre,
     thumbnailUrl: track.thumbnailUrl ?? (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null),
     durationMs: track.durationSeconds > 0 ? track.durationSeconds * 1000 : null,
+    addedBy: track.addedBy ?? null,
   };
 }
 
@@ -1197,6 +1199,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [current, party, partyConnected, playLocalTrack, sendPartyControl],
   );
 
+  const addManyToQueue = useCallback(
+    (tracks: Track[], addedByLabel?: string) => {
+      if (!tracks.length) return;
+      const tagged = addedByLabel
+        ? tracks.map((t) => ({ ...t, addedBy: t.addedBy || addedByLabel }))
+        : tracks;
+      if (party && partyConnected) {
+        sendPartyControl("queueAddBatch", {
+          queue: tagged.map(toPartyTrack),
+          play: !current,
+        });
+        return;
+      }
+      if (!current) {
+        setQueue(tagged);
+        setQueueIndex(0);
+        playLocalTrack(tagged[0]);
+        return;
+      }
+      setQueue((prev) => [...prev, ...tagged]);
+    },
+    [current, party, partyConnected, playLocalTrack, sendPartyControl],
+  );
+
   const next = useCallback(() => {
     if (party && partyConnected) {
       if (queueIndex + 1 >= queue.length && radioAutoplay && current && partyMember?.isHost) {
@@ -1496,6 +1522,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         playQueue,
         playQueueIndex,
         addToQueue,
+        addManyToQueue,
         removeFromQueue,
         moveQueueItem,
         voteQueueItem,
