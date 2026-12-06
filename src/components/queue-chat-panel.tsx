@@ -202,7 +202,7 @@ export function QueueChatPanel() {
               {party && (
                 <div className="right-panel-vote-hint">
                   <ArrowUp size={11} strokeWidth={2.3} className="shrink-0" />
-                  <span>Vote terbanyak otomatis naik ke atas</span>
+                  <span>Vote terbanyak naik otomatis</span>
                 </div>
               )}
 

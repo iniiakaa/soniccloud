@@ -441,8 +441,10 @@ button {
   color: var(--text-secondary);
   padding: 7px 14px;
   border-radius: 999px;
-  min-width: 165px;
+  min-width: 140px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: var(--neu-shadow-inset);
   transition:
     border-color 0.16s ease,
@@ -569,6 +571,7 @@ button {
   font-weight: 600;
   font-size: 13px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   border: 1px solid transparent;
   transition: color 0.4s, border-color 0.3s ease, box-shadow 0.25s ease, transform 0.14s ease;
 }
@@ -2400,6 +2403,13 @@ button {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.right-panel-vote-hint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .right-panel-body {
@@ -3018,11 +3028,35 @@ button {
 
   .topbar-actions {
     gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .topbar-space-title-group {
+    gap: 6px;
+  }
+
+  .topbar-space-name {
+    font-size: 13.5px;
+  }
+
+  .topbar-space-status-pill {
+    padding: 2px 8px;
+    font-size: 10.5px;
   }
 
   .top-search {
-    min-width: 118px;
+    min-width: auto;
+    padding: 6px 12px;
+    font-size: 11.5px;
+  }
+
+  .topbar .button-small {
     padding: 6px 11px;
+    font-size: 11.5px;
+  }
+
+  .player-bar .status-pill {
+    display: none;
   }
 
   .page-content {

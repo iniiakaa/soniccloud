@@ -177,8 +177,8 @@ export function Topbar({ user }: { user: TopbarUser }) {
             </Link>
           )}
           <Link href="/search" className="top-search">
-            <Search size={15} />
-            <span>Cari lagu atau genre...</span>
+            <Search size={14} className="shrink-0" />
+            <span>Cari lagu...</span>
           </Link>
           <ThemeToggle />
           <RightPanelToggle />
@@ -186,9 +186,9 @@ export function Topbar({ user }: { user: TopbarUser }) {
             <>
               <Link
                 href="/playlists"
-                className="button button-primary button-small hidden sm:inline-flex"
+                className="button button-primary button-small hidden sm:inline-flex whitespace-nowrap shrink-0"
               >
-                <Plus size={14} /> Buat Playlist
+                <Plus size={14} className="shrink-0" /> Buat Playlist
               </Link>
               <Link
                 href="/profile"
