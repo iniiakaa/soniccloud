@@ -1957,9 +1957,29 @@ button {
 }
 
 .fs-lyric-line.is-active {
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.34);
   opacity: 1;
   transform: translate3d(0, -1px, 0) scale(1.03);
+}
+
+.fs-lyric-word-wrap {
+  display: inline;
+}
+
+.fs-lyric-word {
+  --p: -12%;
+  --lift: 0;
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #ffffff calc(var(--p) - 12%),
+    rgba(255, 255, 255, 0.32) calc(var(--p) + 12%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  transform: translate3d(0, calc(var(--lift) * -1.8px), 0);
+  will-change: background-image, transform;
 }
 
 .fs-lyric-line.is-near {
@@ -2191,11 +2211,26 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 4px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
+}
+
+.right-panel-vote-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(181, 87, 60, 0.1);
+  border: 1px solid rgba(181, 87, 60, 0.22);
+  color: var(--key-color);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .right-panel-body {
@@ -2272,25 +2307,60 @@ button {
 .queue-item-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: none;
 }
 
 .queue-mini-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
   border: none;
   background: var(--neu-surface-inset);
   color: var(--text-secondary);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .queue-mini-btn:hover {
   color: var(--key-color);
+}
+
+.queue-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 24px;
+  min-width: 34px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--neu-surface-inset);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.queue-vote-btn:hover {
+  color: var(--key-color);
+  border-color: rgba(181, 87, 60, 0.28);
+}
+
+.queue-vote-btn.is-voted {
+  color: var(--key-color);
+  background: rgba(181, 87, 60, 0.14);
+  border-color: rgba(181, 87, 60, 0.34);
 }
 
 .chat-bubble-row {

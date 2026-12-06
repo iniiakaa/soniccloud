@@ -180,23 +180,23 @@ export function QueueChatPanel() {
           <>
             <div className="right-panel-subhead">
               <span>BERIKUTNYA</span>
-              <div className="flex items-center gap-2">
-                {party && (
-                  <span className="text-[11px] font-semibold text-[var(--key-color)]">
-                    Vote terbanyak naik
-                  </span>
-                )}
-                {canControl && queue.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={clearQueue}
-                    className="text-[11px] font-medium text-muted hover:text-[var(--key-color)]"
-                  >
-                    Bersihkan
-                  </button>
-                )}
-              </div>
+              {canControl && queue.length > 1 && (
+                <button
+                  type="button"
+                  onClick={clearQueue}
+                  className="text-[11px] font-medium tracking-normal text-muted transition-colors hover:text-[var(--key-color)]"
+                >
+                  Bersihkan
+                </button>
+              )}
             </div>
+
+            {party && (
+              <div className="right-panel-vote-hint">
+                <ArrowUp size={11} className="shrink-0" />
+                <span>Vote terbanyak otomatis naik ke atas</span>
+              </div>
+            )}
 
             <div className="right-panel-body">
               {queue.length > 0 ? (
@@ -238,21 +238,23 @@ export function QueueChatPanel() {
                           </div>
                         </button>
                         <div className="queue-item-actions">
-                          <span className="text-[11px] tabular-nums text-muted">
-                            {formatDuration(track.durationSeconds)}
-                          </span>
+                          {!(party && idx > queueIndex) && (
+                            <span className="text-[11px] tabular-nums text-muted">
+                              {formatDuration(track.durationSeconds)}
+                            </span>
+                          )}
                           {party && idx > queueIndex ? (
                             <button
                               type="button"
-                              className={`queue-mini-btn px-1.5 w-auto gap-0.5 text-[11px] font-semibold tabular-nums ${
+                              className={`queue-vote-btn ${
                                 partyMember && track.votedBy?.includes(partyMember.userId)
-                                  ? "text-[var(--key-color)]"
+                                  ? "is-voted"
                                   : ""
                               }`}
                               title="Vote lagu agar naik antrean"
                               onClick={() => voteQueueItem(idx)}
                             >
-                              <ArrowUp size={11} />
+                              <ArrowUp size={11} className="shrink-0" />
                               <span>{track.votes || 0}</span>
                             </button>
                           ) : (

@@ -28,6 +28,12 @@ type LyricLine = {
   text: string;
 };
 
+type LyricWordTiming = {
+  word: string;
+  start: number;
+  end: number;
+};
+
 type LyricsResponse = {
   found: boolean;
   trackName?: string;
@@ -35,6 +41,42 @@ type LyricsResponse = {
   synced: LyricLine[];
   plain: string;
 };
+
+function splitLineIntoWordTimings(text: string): LyricWordTiming[] {
+  const rawWords = text.trim().split(/\s+/).filter(Boolean);
+  if (!rawWords.length) return [];
+
+  const weights = rawWords.map((w) => {
+    const cleanLen = w.replace(/[^\p{L}\p{N}]/gu, "").length;
+    const punctPause = /[,;:—–-]$/.test(w) ? 1.4 : /[.!?]$/.test(w) ? 2.0 : 0;
+    return Math.max(1.6, cleanLen + 1.2 + punctPause);
+  });
+  const total = weights.reduce((acc, n) => acc + n, 0);
+
+  let cursor = 0;
+  return rawWords.map((word, i) => {
+    const share = weights[i] / total;
+    const start = cursor;
+    cursor += share;
+    const end = i === rawWords.length - 1 ? 1 : cursor;
+    return { word, start, end };
+  });
+}
+
+function getLineDurationMs(lines: LyricLine[], idx: number, trackDurationSec: number): number {
+  const line = lines[idx];
+  const nextLine = lines[idx + 1];
+  const rawGap = nextLine
+    ? Math.max(400, nextLine.timeMs - line.timeMs)
+    : trackDurationSec > 0
+      ? Math.max(1500, Math.min(6000, trackDurationSec * 1000 - line.timeMs))
+      : 4000;
+
+  const trimmed = line.text.trim();
+  const wordCount = trimmed ? trimmed.split(/\s+/).length : 1;
+  const maxNaturalSungMs = Math.max(1800, trimmed.length * 115 + wordCount * 150);
+  return Math.max(350, Math.min(rawGap * 0.94, maxNaturalSungMs));
+}
 
 type FullScreenPlayerProps = {
   miniBarRef: RefObject<HTMLDivElement | null>;
@@ -80,6 +122,7 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
   const prevOpenRef = useRef(false);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
+  const smoothClockRef = useRef({ baseMs: 0, atPerfMs: 0, songId: "" });
 
   const currentSongId = current?.id ?? "";
   const currentTitle = current?.title ?? "";
@@ -280,6 +323,11 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
     };
   }, [fullScreenOpen, currentSongId, currentTitle, currentArtist, currentDurSec]);
 
+  const syncedWordTimings = useMemo(() => {
+    const lines = lyrics?.synced ?? [];
+    return lines.map((line) => splitLineIntoWordTimings(line.text));
+  }, [lyrics]);
+
   const activeIndex = useMemo(() => {
     const lines = lyrics?.synced ?? [];
     if (!lines.length) return -1;
@@ -291,6 +339,95 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
     }
     return idx;
   }, [lyrics, currentTime]);
+
+  // Keep a smooth 60 FPS playback clock synced to currentTime without choppy 300ms jumps
+  useEffect(() => {
+    const nowPerf = performance.now();
+    const incomingMs = currentTime * 1000;
+    const prev = smoothClockRef.current;
+
+    if (prev.songId !== currentSongId || !isPlaying) {
+      smoothClockRef.current = { baseMs: incomingMs, atPerfMs: nowPerf, songId: currentSongId };
+      return;
+    }
+
+    const predictedMs = prev.baseMs + (nowPerf - prev.atPerfMs);
+    if (Math.abs(incomingMs - predictedMs) > 450) {
+      smoothClockRef.current = { baseMs: incomingMs, atPerfMs: nowPerf, songId: currentSongId };
+    } else {
+      smoothClockRef.current = {
+        baseMs: predictedMs * 0.65 + incomingMs * 0.35,
+        atPerfMs: nowPerf,
+        songId: currentSongId,
+      };
+    }
+  }, [currentTime, isPlaying, currentSongId]);
+
+  // 60 FPS progressive word-by-word fill animation on the active lyric line (zero React re-renders)
+  useEffect(() => {
+    if (!fullScreenOpen || panel !== "lyrics" || activeIndex < 0) return;
+    const lines = lyrics?.synced ?? [];
+    const activeLine = lines[activeIndex];
+    const lineEl = activeLineRef.current;
+    if (!activeLine || !lineEl) return;
+
+    const wordEls = Array.from(lineEl.querySelectorAll<HTMLSpanElement>(".fs-lyric-word"));
+    if (!wordEls.length) return;
+
+    const timings = syncedWordTimings[activeIndex] ?? [];
+    const lineStartMs = activeLine.timeMs;
+    const lineDurMs = getLineDurationMs(lines, activeIndex, duration || currentDurSec);
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const paintFrame = (nowPerf: number) => {
+      if (reducedMotion) {
+        for (let i = 0; i < wordEls.length; i++) {
+          wordEls[i].style.setProperty("--p", "112%");
+          wordEls[i].style.setProperty("--lift", "0");
+        }
+        return;
+      }
+
+      const clk = smoothClockRef.current;
+      const playheadMs = isPlaying ? clk.baseMs + (nowPerf - clk.atPerfMs) : clk.baseMs;
+      const rawProgress = (playheadMs + 140 - lineStartMs) / lineDurMs;
+      const progress = Math.max(0, Math.min(1, rawProgress));
+
+      for (let i = 0; i < wordEls.length; i++) {
+        const t = timings[i];
+        if (!t) continue;
+        const span = Math.max(0.001, t.end - t.start);
+        const wProg = Math.max(0, Math.min(1, (progress - t.start) / span));
+        const easedLift = 1 - Math.pow(1 - wProg, 2);
+        const sweepPct = -12 + wProg * 124;
+        wordEls[i].style.setProperty("--p", `${sweepPct.toFixed(1)}%`);
+        wordEls[i].style.setProperty("--lift", easedLift.toFixed(3));
+      }
+    };
+
+    paintFrame(performance.now());
+    if (!isPlaying || reducedMotion) return;
+
+    let rafId = 0;
+    const tick = (nowPerf: number) => {
+      paintFrame(nowPerf);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    activeIndex,
+    currentDurSec,
+    duration,
+    fullScreenOpen,
+    isPlaying,
+    lyrics,
+    panel,
+    syncedWordTimings,
+  ]);
 
   useEffect(() => {
     if (panel !== "lyrics" || !fullScreenOpen || activeIndex < 0) return;
@@ -507,14 +644,29 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
                         : activeIndex >= 0 && idx < activeIndex
                           ? "is-past"
                           : "is-upcoming";
+                    const words = syncedWordTimings[idx] ?? [];
                     return (
                       <button
                         key={`${line.timeMs}-${idx}`}
                         ref={isActive ? activeLineRef : null}
-                        onClick={() => seek(line.timeMs / 1000)}
+                        onClick={() => {
+                          smoothClockRef.current = {
+                            baseMs: line.timeMs,
+                            atPerfMs: performance.now(),
+                            songId: currentSongId,
+                          };
+                          seek(line.timeMs / 1000);
+                        }}
                         className={`fs-lyric-line ${stateClass}`}
                       >
-                        {line.text}
+                        {isActive && words.length > 0
+                          ? words.map((w, wIdx) => (
+                              <span key={wIdx} className="fs-lyric-word-wrap">
+                                <span className="fs-lyric-word">{w.word}</span>
+                                {wIdx < words.length - 1 ? " " : ""}
+                              </span>
+                            ))
+                          : line.text}
                       </button>
                     );
                   })}
