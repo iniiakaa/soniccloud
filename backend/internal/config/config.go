@@ -13,15 +13,14 @@ type Config struct {
 	Port                    int
 	DatabaseURL             string
 	AuthSecret              string
+	TokenEncKey             string
 	CookieName              string
 	CookieSecure            bool
 	AllowedOrigins          []string
-	S3Bucket                string
-	S3Endpoint              string
-	S3Region                string
-	S3AccessKeyID           string
-	S3SecretAccessKey       string
 	FrontendOrigin          string
+	GoogleClientID          string
+	GoogleClientSecret      string
+	GoogleRedirectURL       string
 	JamMaxMembers           int
 	JamStateHeartbeatMs     int
 	JamPlayLeadMs           int
@@ -66,26 +65,25 @@ func Load() Config {
 		frontendOrigin = "http://localhost:3000"
 	}
 
-	region := strings.TrimSpace(os.Getenv("S3_REGION"))
-	if region == "" {
-		region = "auto"
-	}
-
 	maxUpcoming := getInt("JAM_MAX_UPCOMING_QUEUE", 25)
+	authSecret := strings.TrimSpace(os.Getenv("AUTH_SECRET"))
+	tokenEncKey := strings.TrimSpace(os.Getenv("TOKEN_ENC_KEY"))
+	if tokenEncKey == "" {
+		tokenEncKey = authSecret
+	}
 
 	return Config{
 		Port:                    port,
 		DatabaseURL:             strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		AuthSecret:              strings.TrimSpace(os.Getenv("AUTH_SECRET")),
+		AuthSecret:              authSecret,
+		TokenEncKey:             tokenEncKey,
 		CookieName:              getString("AUTH_COOKIE_NAME", "soniccloud_session"),
 		CookieSecure:            cookieSecure,
 		AllowedOrigins:          origins,
-		S3Bucket:                strings.TrimSpace(os.Getenv("S3_BUCKET")),
-		S3Endpoint:              strings.TrimSpace(os.Getenv("S3_ENDPOINT")),
-		S3Region:                region,
-		S3AccessKeyID:           strings.TrimSpace(os.Getenv("S3_ACCESS_KEY_ID")),
-		S3SecretAccessKey:       strings.TrimSpace(os.Getenv("S3_SECRET_ACCESS_KEY")),
 		FrontendOrigin:          frontendOrigin,
+		GoogleClientID:          strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleClientSecret:      strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GoogleRedirectURL:       strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL")),
 		JamMaxMembers:           getInt("JAM_MAX_MEMBERS", 5),
 		JamStateHeartbeatMs:     getInt("JAM_STATE_HEARTBEAT_MS", 5000),
 		JamPlayLeadMs:           getInt("JAM_PLAY_LEAD_MS", 350),

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { SongCard, type CardSong } from "@/components/song-card";
 
 export function SongGrid({
@@ -18,8 +19,14 @@ export function SongGrid({
   }
   return (
     <div className="song-grid">
-      {songs.map((song) => (
-        <SongCard key={song.id} song={song} />
+      {songs.map((song, idx) => (
+        <div
+          key={song.id}
+          className="search-result-row"
+          style={{ "--row-index": Math.min(idx, 12) } as CSSProperties}
+        >
+          <SongCard song={song} />
+        </div>
       ))}
     </div>
   );

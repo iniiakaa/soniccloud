@@ -30,8 +30,13 @@ func main() {
 	}
 	defer pool.Close()
 
+	if _, err := pool.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub) WHERE google_sub IS NOT NULL`); err != nil {
+		log.Printf("WARN: could not ensure users_google_sub_unique index: %v", err)
+	}
+
 	authSvc := auth.NewService(cfg, pool)
 	authHandler := handlers.NewAuthHandler(cfg, pool)
+	googleAuthHandler := handlers.NewGoogleAuthHandler(cfg, pool)
 	youtubeHandler := handlers.NewYouTubeHandler(pool, authSvc)
 	lyricsHandler := handlers.NewLyricsHandler()
 	playlistHandler := handlers.NewPlaylistHandler(pool)
@@ -72,11 +77,18 @@ func main() {
 	mux.HandleFunc("GET /ws/parties/{code}", partyHandler.WebSocket)
 
 	// Auth & Profile
+	mux.HandleFunc("GET /api/auth/google/status", googleAuthHandler.Status)
+	mux.HandleFunc("GET /api/auth/google", googleAuthHandler.Begin)
+	mux.HandleFunc("GET /api/auth/google/callback", googleAuthHandler.Callback)
+	mux.HandleFunc("GET /api/google/youtube/playlists", authSvc.RequireUser(googleAuthHandler.ListMyPlaylists))
+	mux.HandleFunc("GET /api/google/youtube/playlists/{id}", authSvc.RequireUser(googleAuthHandler.GetMyPlaylistItems))
+	mux.HandleFunc("GET /api/google/youtube/liked", authSvc.RequireUser(googleAuthHandler.ListMyLikedVideos))
 	mux.HandleFunc("POST /api/auth/register", authHandler.Register)
 	mux.HandleFunc("POST /api/register", authHandler.Register)
 	mux.HandleFunc("POST /api/auth/login", authHandler.Login)
 	mux.HandleFunc("POST /api/auth/logout", authHandler.Logout)
 	mux.HandleFunc("GET /api/auth/me", authSvc.RequireUser(authHandler.Me))
+	mux.HandleFunc("GET /api/avatars/{id}", authHandler.Avatar)
 	mux.HandleFunc("GET /api/profile", authSvc.RequireUser(authHandler.Profile))
 	mux.HandleFunc("PATCH /api/profile", authSvc.RequireUser(authHandler.UpdateProfile))
 

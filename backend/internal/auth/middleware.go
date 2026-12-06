@@ -13,11 +13,13 @@ import (
 
 // User represents the authenticated, active user loaded from PostgreSQL.
 type User struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	DisplayName string `json:"displayName"`
-	Role        string `json:"role"`
-	IsActive    bool   `json:"isActive"`
+	ID              string  `json:"id"`
+	Email           string  `json:"email"`
+	DisplayName     string  `json:"displayName"`
+	Role            string  `json:"role"`
+	IsActive        bool    `json:"isActive"`
+	AvatarURL       *string `json:"avatarUrl,omitempty"`
+	GoogleConnected bool    `json:"googleConnected"`
 }
 
 type contextKey string
@@ -51,9 +53,16 @@ func (s *Service) ResolveUser(r *http.Request) (*User, bool) {
 	var u User
 	err = s.db.QueryRow(
 		r.Context(),
-		`SELECT id::text, email, display_name, role::text, is_active FROM users WHERE id = $1::uuid`,
+		`SELECT id::text, email, display_name, role::text, is_active,
+		        CASE
+		          WHEN custom_avatar_url IS NOT NULL AND custom_avatar_url LIKE 'data:image/%'
+		            THEN '/api/avatars/' || id::text || '?v=' || EXTRACT(EPOCH FROM updated_at)::bigint::text
+		          ELSE COALESCE(NULLIF(custom_avatar_url, ''), google_avatar_url)
+		        END,
+		        (google_sub IS NOT NULL AND google_access_token IS NOT NULL)
+		 FROM users WHERE id = $1::uuid`,
 		claims.UserID,
-	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.IsActive)
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.IsActive, &u.AvatarURL, &u.GoogleConnected)
 	if err != nil || !u.IsActive {
 		return nil, false
 	}

@@ -138,7 +138,7 @@ func (h *PartyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user := auth.CurrentUser(r.Context())
-	p, member, snap, err := h.store.Create(user.ID, user.DisplayName, nil, req)
+	p, member, snap, err := h.store.Create(user.ID, user.DisplayName, user.AvatarURL, req)
 	if err != nil {
 		writePartyError(w, err)
 		return
@@ -163,7 +163,7 @@ func (h *PartyHandler) Join(w http.ResponseWriter, r *http.Request) {
 
 	user := auth.CurrentUser(r.Context())
 	bearer := bearerFromHeader(r)
-	p, member, snap, rejoined, err := h.store.Join(rawCode, user.ID, user.DisplayName, nil, req, bearer)
+	p, member, snap, rejoined, err := h.store.Join(rawCode, user.ID, user.DisplayName, user.AvatarURL, req, bearer)
 	if err != nil {
 		writePartyError(w, err)
 		return
@@ -279,6 +279,7 @@ type wsInboundFrame struct {
 	MaxMembers      *int              `json:"maxMembers,omitempty"`
 	AutoplayEnabled *bool             `json:"autoplayEnabled,omitempty"`
 	HostOnlyControl *bool             `json:"hostOnlyControl,omitempty"`
+	Message         string            `json:"message,omitempty"`
 }
 
 // WebSocket upgrades a party member connection and runs the real-time sync loop.
@@ -400,7 +401,18 @@ func (h *PartyHandler) WebSocket(w http.ResponseWriter, r *http.Request) {
 			// Diagnostic report from client; server remains authoritative.
 
 		case protocol.FrameControl:
-			h.handleWSControl(r.Context(), p, member.MemberID, safeConn, frame)
+			h.handleWSControl(r.Context(), p, member.MemberID, member.DisplayName, safeConn, frame)
+
+		case protocol.FrameChat:
+			chatMsg, err := p.AddChatMessage(member.MemberID, frame.Message)
+			if err != nil {
+				writeWSPartyError(safeConn, err)
+				continue
+			}
+			h.hub.Broadcast(p.Code, map[string]any{
+				"type": protocol.FrameChat,
+				"chat": chatMsg,
+			}, "")
 
 		default:
 			safeConn.SendJSON(map[string]any{
@@ -412,7 +424,7 @@ func (h *PartyHandler) WebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memberID string, conn *hub.SafeConn, frame wsInboundFrame) {
+func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memberID, actorName string, conn *hub.SafeConn, frame wsInboundFrame) {
 	in := party.ControlInput{
 		Action:          frame.Action,
 		PositionMs:      frame.PositionMs,
@@ -438,6 +450,9 @@ func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memb
 			})
 			return
 		}
+		if actorName != "" && (resolved.AddedBy == nil || strings.TrimSpace(*resolved.AddedBy) == "") {
+			resolved.AddedBy = &actorName
+		}
 		in.Track = resolved
 	}
 
@@ -453,6 +468,9 @@ func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memb
 				})
 				return
 			}
+			if actorName != "" && (resolved.AddedBy == nil || strings.TrimSpace(*resolved.AddedBy) == "") {
+				resolved.AddedBy = &actorName
+			}
 			resolvedQueue = append(resolvedQueue, resolved)
 		}
 		in.Queue = resolvedQueue
@@ -460,18 +478,7 @@ func (h *PartyHandler) handleWSControl(ctx context.Context, p *party.Party, memb
 
 	outcome, err := p.ApplyControl(memberID, in)
 	if err != nil {
-		var pErr *party.PartyError
-		code := "control_error"
-		msg := err.Error()
-		if errors.As(err, &pErr) {
-			code = pErr.Code
-			msg = pErr.Message
-		}
-		conn.SendJSON(map[string]any{
-			"type":    protocol.FrameError,
-			"error":   code,
-			"message": msg,
-		})
+		writeWSPartyError(conn, err)
 		return
 	}
 
@@ -548,6 +555,7 @@ func (h *PartyHandler) resolvePublishedTrack(ctx context.Context, raw *protocol.
 			Genre:        raw.Genre,
 			ThumbnailURL: &thumb,
 			DurationMs:   raw.DurationMs,
+			AddedBy:      raw.AddedBy,
 			FromAutoplay: raw.FromAutoplay,
 		}, nil
 	}
@@ -565,6 +573,7 @@ func (h *PartyHandler) resolvePublishedTrack(ctx context.Context, raw *protocol.
 		Genre:        raw.Genre,
 		ThumbnailURL: raw.ThumbnailURL,
 		DurationMs:   raw.DurationMs,
+		AddedBy:      raw.AddedBy,
 		FromAutoplay: raw.FromAutoplay,
 	}, nil
 }
@@ -650,6 +659,21 @@ func memberViewFromSnap(snap party.PartySnapshot, memberID string) party.MemberV
 		}
 	}
 	return party.MemberView{MemberID: memberID}
+}
+
+func writeWSPartyError(conn *hub.SafeConn, err error) {
+	var pErr *party.PartyError
+	code := "party_error"
+	msg := err.Error()
+	if errors.As(err, &pErr) {
+		code = pErr.Code
+		msg = pErr.Message
+	}
+	conn.SendJSON(map[string]any{
+		"type":    protocol.FrameError,
+		"error":   code,
+		"message": msg,
+	})
 }
 
 func writePartyError(w http.ResponseWriter, err error) {

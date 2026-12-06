@@ -15,6 +15,7 @@ const (
 	FrameError    = "error"
 	FrameBye      = "bye"
 	FrameActivity = "activity"
+	FrameChat     = "chat"
 )
 
 // Client -> Server WebSocket frame types.
@@ -37,6 +38,7 @@ const (
 	ActionQueueRemove        = "queueRemove"
 	ActionQueueClear         = "queueClear"
 	ActionQueueMove          = "queueMove"
+	ActionQueueVote          = "queueVote"
 	ActionNext               = "next"
 	ActionPrevious           = "previous"
 	ActionKick               = "kick"
@@ -71,7 +73,10 @@ type Track struct {
 	Genre        *string `json:"genre,omitempty"`
 	ThumbnailURL *string `json:"thumbnailUrl,omitempty"`
 	DurationMs   *int64  `json:"durationMs,omitempty"`
-	FromAutoplay bool    `json:"fromAutoplay"`
+	AddedBy      *string  `json:"addedBy,omitempty"`
+	Votes        int      `json:"votes,omitempty"`
+	VotedBy      []string `json:"votedBy,omitempty"`
+	FromAutoplay bool     `json:"fromAutoplay"`
 }
 
 // JoinRequest is the payload submitted to create or join a party.

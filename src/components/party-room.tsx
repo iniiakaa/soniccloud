@@ -1,11 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import Link from "next/link";
-import { Copy, LogOut, Play, Plus, Radio, Shield, Trash2, Users, UserX } from "lucide-react";
-import { usePlayer } from "@/components/player-provider";
-import { YouTubeSearch } from "@/components/youtube-search";
+import {
+  Heart,
+  Mic2,
+  Pause,
+  Play,
+  Plus,
+  Radio,
+  Repeat,
+  Repeat1,
+  Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  X,
+} from "lucide-react";
+import { usePlayer, type Track } from "@/components/player-provider";
+import { DynamicCover } from "@/components/dynamic-cover";
+import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
 import { formatDuration } from "@/lib/format";
 import type { PartyPreview } from "@/lib/party/types";
 
@@ -20,6 +36,37 @@ type CatalogSong = {
   thumbnailUrl?: string | null;
 };
 
+type YTResult = {
+  videoId: string;
+  title: string;
+  artist: string;
+  durationSeconds: number;
+  thumbnailUrl: string;
+};
+
+function ytToTrack(item: YTResult): Track {
+  return {
+    id: `yt:${item.videoId}`,
+    title: item.title,
+    artist: item.artist,
+    durationSeconds: item.durationSeconds,
+    sourceType: "YOUTUBE",
+    youtubeVideoId: item.videoId,
+    thumbnailUrl: item.thumbnailUrl,
+    genre: "YouTube Music",
+  };
+}
+
+function getThumb(song: {
+  id: string;
+  youtubeVideoId?: string | null;
+  thumbnailUrl?: string | null;
+}): string {
+  if (song.thumbnailUrl) return song.thumbnailUrl;
+  const vid = song.youtubeVideoId || (song.id.startsWith("yt:") ? song.id.slice(3) : "");
+  return vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : "";
+}
+
 export function PartyRoom({
   initialCode = "",
   isAuthenticated,
@@ -28,15 +75,33 @@ export function PartyRoom({
   isAuthenticated: boolean;
 }) {
   const {
+    current,
+    isPlaying,
+    currentTime,
+    duration,
+    volume,
+    setVolume,
+    shuffle,
+    repeatMode,
+    radioAutoplay,
+    toggleShuffle,
+    cycleRepeat,
+    toggleRadioAutoplay,
+    fullScreenOpen,
+    setFullScreenOpen,
+    heroCardRef,
+    heroCoverRef,
+    captureMorphSurface,
+    consumeMorphSource,
+    toggle,
+    next,
+    previous,
+    seek,
     party,
     partyMember,
-    partyConnected,
     partyError,
-    clockRttMs,
     createParty,
     joinParty,
-    leaveParty,
-    sendPartyControl,
     play,
     addToQueue,
   } = usePlayer();
@@ -46,9 +111,15 @@ export function PartyRoom({
   const [preview, setPreview] = useState<PartyPreview | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+
   const [catalog, setCatalog] = useState<CatalogSong[]>([]);
-  const [songQuery, setSongQuery] = useState("");
+  const [ytQuery, setYtQuery] = useState("");
+  const [ytResults, setYtResults] = useState<YTResult[]>([]);
+  const [ytSearchKey, setYtSearchKey] = useState(0);
+  const [ytBusy, setYtBusy] = useState(false);
+  const [ytError, setYtError] = useState("");
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [favBusy, setFavBusy] = useState(false);
 
   useEffect(() => {
     if (!initialCode || party) return;
@@ -66,13 +137,52 @@ export function PartyRoom({
 
   useEffect(() => {
     if (!party) return;
-    const q = songQuery.trim();
-    const suffix = q ? `?q=${encodeURIComponent(q)}&limit=12` : "?limit=12";
-    fetch(`/api/songs${suffix}`)
+    fetch("/api/songs?limit=9")
       .then((res) => (res.ok ? res.json() : []))
       .then((items: CatalogSong[]) => setCatalog(items))
       .catch(() => undefined);
-  }, [party, songQuery]);
+
+    fetch("/api/favorites")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((items: { id?: string; song?: { id?: string } }[]) => {
+        if (!Array.isArray(items)) return;
+        const map: Record<string, boolean> = {};
+        for (const item of items) {
+          const sid = item.song?.id || item.id;
+          if (sid) map[sid] = true;
+        }
+        setLikedIds(map);
+      })
+      .catch(() => undefined);
+  }, [party]);
+
+  useLayoutEffect(() => {
+    if (!party || !heroCardRef.current) return;
+    let cancelMorph: (() => void) | undefined;
+    const src = consumeMorphSource("hero");
+    if (src) {
+      cancelMorph = animatePlayerSurfaceMorph(src, heroCardRef.current, 22);
+    }
+    const syncRect = () =>
+      captureMorphSurface("hero", heroCardRef.current, heroCoverRef.current);
+    syncRect();
+    const timer = window.setTimeout(syncRect, 580);
+    return () => {
+      window.clearTimeout(timer);
+      cancelMorph?.();
+    };
+  }, [party, current?.id, heroCardRef, heroCoverRef, captureMorphSurface, consumeMorphSource]);
+
+  useEffect(() => {
+    if (!party) return;
+    const sync = () => captureMorphSurface("hero", heroCardRef.current, heroCoverRef.current);
+    window.addEventListener("resize", sync);
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => {
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("scroll", sync);
+    };
+  }, [party, heroCardRef, heroCoverRef, captureMorphSurface]);
 
   async function handleCreate() {
     setBusy(true);
@@ -100,13 +210,59 @@ export function PartyRoom({
     setBusy(false);
   }
 
-  function copyInvite() {
-    if (!party) return;
-    const url = `${window.location.origin}/party/${party.code}`;
-    navigator.clipboard?.writeText(url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+  async function handleInlineSearch(e: FormEvent) {
+    e.preventDefault();
+    const q = ytQuery.trim();
+    if (!q) return;
+    setYtBusy(true);
+    setYtError("");
+    try {
+      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&mode=music`);
+      const data = await res.json();
+      if (!res.ok) {
+        setYtError(data.error || "Gagal mencari di YouTube Music.");
+        setYtResults([]);
+        return;
+      }
+      setYtResults(Array.isArray(data) ? data : []);
+      setYtSearchKey((k) => k + 1);
+    } catch {
+      setYtError("Tidak dapat menghubungi server pencarian.");
+    } finally {
+      setYtBusy(false);
+    }
+  }
+
+  async function toggleCurrentFavorite() {
+    if (!current || favBusy) return;
+    const isLiked = Boolean(likedIds[current.id]);
+    setFavBusy(true);
+    try {
+      const genreName =
+        typeof current.genre === "string"
+          ? current.genre
+          : current.genre?.name || "YouTube Music";
+      const res = await fetch(`/api/favorites/${encodeURIComponent(current.id)}`, {
+        method: isLiked ? "DELETE" : "POST",
+        ...(isLiked
+          ? {}
+          : {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: current.title,
+                artist: current.artist,
+                durationSeconds: current.durationSeconds,
+                thumbnailUrl: getThumb(current),
+                genre: genreName,
+              }),
+            }),
+      });
+      if (res.ok) {
+        setLikedIds((prev) => ({ ...prev, [current.id]: !isLiked }));
+      }
+    } finally {
+      setFavBusy(false);
+    }
   }
 
   if (!isAuthenticated) {
@@ -132,205 +288,328 @@ export function PartyRoom({
   if (party) {
     const isHost = Boolean(partyMember?.isHost);
     const canControl = isHost || !party.hostOnlyControl;
+    const hostMember = party.members.find((m) => m.isHost);
+    const hostName = hostMember?.displayName || "Host";
+    const currentIsLiked = Boolean(current && likedIds[current.id]);
 
     return (
-      <>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div>
-            <h1 className="page-title flex items-center gap-2">
-              <Radio size={24} className="text-[#c24423]" />
-              Party {party.code}
-            </h1>
-            <p className="page-subtitle mb-0">
-              {partyConnected ? "Terhubung sinkronisasi real-time" : "Menghubungkan ulang..."}
-              {clockRttMs !== null ? ` · RTT ${clockRttMs} ms` : ""}
-              {party.hostOnlyControl ? " · Kontrol khusus Host" : " · Semua anggota bisa kontrol"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button className="button button-outline" onClick={copyInvite}>
-              <Copy size={15} />
-              {copied ? "Link disalin!" : "Salin Link Undangan"}
+      <div className="space-y-5">
+        {partyError && <p className="form-error">{partyError}</p>}
+
+        {/* Inline YouTube Search Pill */}
+        <form onSubmit={handleInlineSearch} className="party-search-pill">
+          <Search size={16} className="text-muted shrink-0" />
+          <input
+            id="party-quick-search"
+            value={ytQuery}
+            onChange={(e) => setYtQuery(e.target.value)}
+            placeholder="Cari lagu di YouTube Music atau tempel tautan untuk tambah ke antrean..."
+            className="flex-1 min-w-0 bg-transparent text-sm outline-none"
+          />
+          {ytResults.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setYtResults([]);
+                setYtQuery("");
+              }}
+              className="small-action"
+              title="Tutup hasil pencarian"
+            >
+              <X size={15} />
             </button>
-            <button className="button button-outline" onClick={leaveParty}>
-              <LogOut size={15} />
-              Keluar Party
-            </button>
-          </div>
-        </div>
+          )}
+          <button
+            type="submit"
+            className="button button-primary button-small"
+            disabled={ytBusy || !ytQuery.trim()}
+          >
+            {ytBusy ? "Mencari..." : "Cari"}
+          </button>
+        </form>
 
-        {partyError && <p className="form-error mb-4">{partyError}</p>}
+        {ytError && <p className="form-error">{ytError}</p>}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="panel lg:col-span-1">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="panel-title mb-0 flex items-center gap-2">
-                <Users size={16} /> Anggota ({party.members.length}/{party.maxMembers})
-              </h2>
+        {ytBusy && (
+          <section className="panel space-y-2.5 search-results-wrap" aria-label="Memuat hasil pencarian">
+            <div className="search-skeleton-row" />
+            <div className="search-skeleton-row" />
+            <div className="search-skeleton-row" />
+          </section>
+        )}
+
+        {!ytBusy && ytResults.length > 0 && (
+          <section key={ytSearchKey} className="panel space-y-2 search-results-wrap">
+            <div className="flex items-center justify-between">
+              <h2 className="panel-title mb-0">Hasil Pencarian YouTube Music</h2>
+              <button
+                type="button"
+                onClick={() => setYtResults([])}
+                className="text-xs text-muted hover:text-[var(--key-color)]"
+              >
+                Tutup
+              </button>
             </div>
-
-            <div className="space-y-2 mb-5">
-              {party.members.map((m) => (
-                <div className="data-row" key={m.memberId}>
-                  <div className="min-w-0">
-                    <b className="block truncate">
-                      {m.displayName} {m.memberId === partyMember?.memberId ? "(Kamu)" : ""}
-                    </b>
-                    <span className="text-xs text-muted">
-                      {m.isHost ? "Host · " : ""}
-                      {m.connected ? "Online" : "Grace period"}
-                    </span>
-                  </div>
-                  {isHost && !m.isHost && (
-                    <button
-                      className="small-action"
-                      title="Keluarkan anggota"
-                      onClick={() => sendPartyControl("kick", { targetMemberId: m.memberId })}
-                    >
-                      <UserX size={15} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {isHost && (
-              <div className="border-t border-black/10 pt-4 space-y-3">
-                <div className="text-xs font-bold text-muted flex items-center gap-1">
-                  <Shield size={13} /> PENGATURAN HOST
-                </div>
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={party.hostOnlyControl}
-                    onChange={(e) =>
-                      sendPartyControl("setHostOnlyControl", {
-                        hostOnlyControl: e.target.checked,
-                      })
-                    }
-                  />
-                  Hanya host yang dapat mengontrol pemutaran
-                </label>
-                <label className="flex items-center justify-between gap-2 text-xs">
-                  <span>Maksimal anggota</span>
-                  <select
-                    value={party.maxMembers}
-                    onChange={(e) =>
-                      sendPartyControl("setMaxMembers", {
-                        maxMembers: Number(e.target.value),
-                      })
-                    }
-                    className="rounded-lg border border-black/10 bg-[#eae2d7] px-2 py-1 text-xs"
+            <div className="divide-y divide-[var(--divider-soft)]">
+              {ytResults.map((item, idx) => {
+                const track = ytToTrack(item);
+                return (
+                  <div
+                    key={item.videoId}
+                    className="data-row search-result-row"
+                    style={{ "--row-index": idx } as CSSProperties}
                   >
-                    {[2, 3, 4, 5, 6, 8, 10].map((n) => (
-                      <option key={n} value={n} disabled={n < party.members.length}>
-                        {n} perangkat
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-2 space-y-5">
-            <div className="panel">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="panel-title mb-0">Antrean Party ({party.queue.length})</h2>
-                {canControl && party.queue.length > 1 && (
-                  <button
-                    className="button button-outline button-small"
-                    onClick={() => sendPartyControl("queueClear")}
-                  >
-                    Bersihkan Antrean
-                  </button>
-                )}
-              </div>
-              {party.queue.length ? (
-                <div>
-                  {party.queue.map((t, idx) => {
-                    const active = idx === party.state.queueIndex;
-                    return (
-                      <div className="data-row" key={`${t.songId}-${idx}`}>
-                        <div className="song-row-main">
-                          <span className="text-xs font-bold text-muted w-5">
-                            {active ? "▶" : idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <b className={`block truncate ${active ? "text-[#c24423]" : ""}`}>
-                              {t.title}
-                            </b>
-                            <span className="text-xs text-muted">{t.artist}</span>
-                          </div>
-                        </div>
-                        {canControl && (
-                          <button
-                            className="small-action"
-                            title="Hapus dari antrean"
-                            onClick={() =>
-                              sendPartyControl("queueRemove", { index: idx, songId: t.songId })
-                            }
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="muted-note">
-                  Belum ada lagu di antrean party. Pilih lagu di bawah atau dari Beranda/Cari Musik.
-                </p>
-              )}
-            </div>
-
-            <YouTubeSearch canControl={canControl} />
-
-            <div className="panel">
-              <h2 className="panel-title">Putar / Tambah Lagu Katalog SonicCloud</h2>
-              <input
-                value={songQuery}
-                onChange={(e) => setSongQuery(e.target.value)}
-                placeholder="Cari lagu SonicCloud yang sudah dipublikasikan..."
-                className="w-full rounded-xl border border-black/10 bg-[#eae2d7] px-4 py-2.5 text-sm outline-none mb-4"
-              />
-              {catalog.length ? (
-                <div>
-                  {catalog.map((s) => (
-                    <div className="data-row" key={s.id}>
+                    <div className="song-row-main">
+                      <img
+                        src={item.thumbnailUrl}
+                        alt={item.title}
+                        className="mini-cover object-cover"
+                      />
                       <div className="min-w-0">
-                        <b className="block truncate">{s.title}</b>
+                        <b className="block truncate">{item.title}</b>
                         <span className="text-xs text-muted">
-                          {s.artist} · {s.genre} · {formatDuration(s.durationSeconds)}
+                          {item.artist} · {formatDuration(item.durationSeconds)}
                         </span>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          className="button button-primary button-small"
-                          disabled={!canControl}
-                          onClick={() => play(s)}
-                        >
-                          <Play size={13} fill="currentColor" /> Putar
-                        </button>
-                        <button
-                          className="button button-outline button-small"
-                          disabled={!canControl}
-                          onClick={() => addToQueue(s)}
-                        >
-                          <Plus size={13} /> Antre
-                        </button>
-                      </div>
                     </div>
-                  ))}
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        type="button"
+                        className="button button-primary button-small"
+                        disabled={!canControl}
+                        onClick={() => play(track)}
+                      >
+                        <Play size={13} fill="currentColor" /> Putar
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-outline button-small"
+                        disabled={!canControl}
+                        onClick={() => addToQueue(track)}
+                      >
+                        <Plus size={13} /> Antrean
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Centered Hero Player Card ("SEDANG DIPUTAR") */}
+        <section
+          ref={heroCardRef}
+          className={`panel party-hero-player ${fullScreenOpen ? "is-morphed" : ""}`}
+          aria-label="Pemutar Ruang Party"
+        >
+          <button
+            type="button"
+            className="party-hero-cover"
+            disabled={!current}
+            onClick={() => current && setFullScreenOpen(true)}
+            title={current ? "Buka player penuh & lihat lirik" : "Belum ada lagu"}
+          >
+            <DynamicCover
+              ref={heroCoverRef}
+              track={current}
+              isPlaying={isPlaying}
+              mode="mini"
+              showExpandBadge={Boolean(current)}
+            />
+          </button>
+
+          <div className="min-w-0 flex flex-col justify-between gap-4">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="eyebrow">SEDANG DIPUTAR</span>
+                <span className="text-xs text-muted truncate">
+                  {current?.addedBy ? `Oleh ${current.addedBy}` : `Host: ${hostName}`}
+                </span>
+              </div>
+              <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight truncate mt-1">
+                {current ? current.title : "Belum ada lagu diputar"}
+              </h2>
+              <p className="text-sm font-semibold text-[var(--key-color)] truncate mt-0.5">
+                {current ? current.artist : "Pilih saran lagu di bawah atau cari dari YouTube Music"}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <input
+                aria-label="Posisi lagu party"
+                type="range"
+                min={0}
+                max={Math.max(duration || current?.durationSeconds || 1, 1)}
+                value={Math.min(currentTime, duration || current?.durationSeconds || 0)}
+                onChange={(e) => seek(Number(e.target.value))}
+                disabled={!current || !canControl}
+                className="party-hero-scrubber"
+              />
+              <div className="flex items-center justify-between text-[11px] font-medium text-muted tabular-nums">
+                <span>{formatDuration(currentTime)}</span>
+                <span>{formatDuration(duration || current?.durationSeconds || 0)}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className={`transport-btn ${shuffle ? "is-active" : ""}`}
+                  onClick={toggleShuffle}
+                  disabled={!current}
+                  aria-label="Shuffle"
+                >
+                  <Shuffle size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="transport-btn"
+                  onClick={previous}
+                  disabled={!current || !canControl}
+                  aria-label="Sebelumnya"
+                >
+                  <SkipBack size={17} fill="currentColor" />
+                </button>
+                <button
+                  type="button"
+                  className="party-hero-play"
+                  onClick={toggle}
+                  disabled={!current || !canControl}
+                  aria-label={isPlaying ? "Pause" : "Play"}
+                >
+                  {isPlaying ? (
+                    <Pause size={18} fill="currentColor" />
+                  ) : (
+                    <Play size={18} fill="currentColor" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="transport-btn"
+                  onClick={next}
+                  disabled={!current || !canControl}
+                  aria-label="Berikutnya"
+                >
+                  <SkipForward size={17} fill="currentColor" />
+                </button>
+                <button
+                  type="button"
+                  className={`transport-btn ${repeatMode !== "off" ? "is-active" : ""}`}
+                  onClick={cycleRepeat}
+                  disabled={!current}
+                  aria-label="Repeat"
+                >
+                  {repeatMode === "one" ? <Repeat1 size={15} /> : <Repeat size={15} />}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={`party-chip-btn ${currentIsLiked ? "is-liked" : ""}`}
+                  disabled={!current || favBusy}
+                  onClick={toggleCurrentFavorite}
+                  title="Simpan ke Favorit"
+                >
+                  <Heart size={13} fill={currentIsLiked ? "currentColor" : "none"} />
+                  <span>{currentIsLiked ? "Disukai" : "Favorit"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="party-chip-btn"
+                  disabled={!current}
+                  onClick={() => setFullScreenOpen(true)}
+                  title="Lihat Lirik & Player Penuh"
+                >
+                  <Mic2 size={13} />
+                  <span>Lirik</span>
+                </button>
+                <button
+                  type="button"
+                  className={`party-chip-btn ${radioAutoplay ? "is-liked" : ""}`}
+                  disabled={!current}
+                  onClick={toggleRadioAutoplay}
+                  title="Radio Autoplay YT Music"
+                >
+                  <Radio size={13} />
+                  <span>Autoplay</span>
+                </button>
+                <div className="hidden sm:flex items-center gap-1.5 pl-1 text-muted">
+                  <Volume2 size={14} />
+                  <input
+                    aria-label="Volume"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={volume}
+                    onChange={(e) => setVolume(Number(e.target.value))}
+                    className="w-16 accent-[var(--key-color)] cursor-pointer"
+                  />
                 </div>
-              ) : (
-                <p className="muted-note">Tidak ada lagu published yang tersedia.</p>
-              )}
+              </div>
             </div>
           </div>
-        </div>
-      </>
+        </section>
+
+        {/* Saran Cepat YouTube Music */}
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight">Saran Cepat YouTube Music</h2>
+            <p className="text-xs text-muted">
+              Ketuk untuk langsung memutar atau memasukkan lagu ke antrean ruang
+            </p>
+          </div>
+          {catalog.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              {catalog.slice(0, 6).map((s) => {
+                const thumb = getThumb(s);
+                return (
+                  <div key={s.id} className="panel p-4 flex flex-col justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={!canControl}
+                      onClick={() => play(s)}
+                      className="flex items-center gap-3 text-left min-w-0 hover:opacity-85"
+                    >
+                      <div className="h-11 w-11 rounded-xl overflow-hidden bg-[var(--neu-surface-inset)] shrink-0">
+                        {thumb ? (
+                          <img src={thumb} alt={s.title} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="grid h-full w-full place-items-center text-muted">♫</div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <b className="block truncate text-sm">{s.title}</b>
+                        <span className="block truncate text-xs text-muted">{s.artist}</span>
+                      </div>
+                    </button>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted tabular-nums">
+                        {formatDuration(s.durationSeconds)}
+                      </span>
+                      <button
+                        type="button"
+                        className="button button-outline button-small"
+                        disabled={!canControl}
+                        onClick={() => addToQueue(s)}
+                      >
+                        <Plus size={13} /> Antrean
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="panel text-xs text-muted">
+              Gunakan kolom pencarian di atas untuk menambahkan lagu dari YouTube Music ke antrean.
+            </div>
+          )}
+        </section>
+      </div>
     );
   }
 

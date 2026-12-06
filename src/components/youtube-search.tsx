@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { Play, Plus, Search } from "lucide-react";
 import { usePlayer, type Track } from "@/components/player-provider";
 import { formatDuration } from "@/lib/format";
@@ -39,6 +39,7 @@ export function YouTubeSearch({
   const [query, setQuery] = useState(initialQuery);
   const [mode, setMode] = useState<"music" | "all">("music");
   const [results, setResults] = useState<YTResult[]>([]);
+  const [resultsKey, setResultsKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,6 +58,7 @@ export function YouTubeSearch({
         return;
       }
       setResults(Array.isArray(data) ? data : []);
+      setResultsKey((k) => k + 1);
     } catch {
       setError("Tidak dapat menghubungi server pencarian YouTube.");
     } finally {
@@ -72,12 +74,12 @@ export function YouTubeSearch({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari judul lagu / artis di YouTube Music atau tempel URL youtube.com / youtu.be..."
-          className="min-w-[220px] flex-1 rounded-xl border border-black/10 bg-[#eae2d7] px-4 py-2.5 text-sm outline-none"
+          className="min-w-[220px] flex-1 rounded-xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-4 py-2.5 text-sm outline-none"
         />
         <select
           value={mode}
           onChange={(e) => setMode(e.target.value === "all" ? "all" : "music")}
-          className="rounded-xl border border-black/10 bg-[#eae2d7] px-3 py-2.5 text-sm"
+          className="rounded-xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] px-3 py-2.5 text-sm"
           aria-label="Filter pencarian YouTube"
         >
           <option value="music">Hanya Musik (YT Music)</option>
@@ -91,12 +93,24 @@ export function YouTubeSearch({
 
       {error && <p className="form-error mb-3">{error}</p>}
 
-      {results.length > 0 && (
-        <div>
-          {results.map((item) => {
+      {busy && (
+        <div className="space-y-2.5 search-results-wrap" aria-label="Memuat hasil pencarian">
+          <div className="search-skeleton-row" />
+          <div className="search-skeleton-row" />
+          <div className="search-skeleton-row" />
+        </div>
+      )}
+
+      {!busy && results.length > 0 && (
+        <div key={resultsKey} className="search-results-wrap">
+          {results.map((item, idx) => {
             const track = toPlayerTrack(item);
             return (
-              <div className="data-row" key={item.videoId}>
+              <div
+                className="data-row search-result-row"
+                key={item.videoId}
+                style={{ "--row-index": idx } as CSSProperties}
+              >
                 <div className="song-row-main">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img

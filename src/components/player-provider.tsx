@@ -9,12 +9,18 @@ import {
   getPartyWebSocketUrl,
 } from "@/lib/party/clock";
 import type {
+  PartyChatMessage,
   PartyMemberView,
   PartySnapshot,
   PartyStateWire,
   PartyTrack,
 } from "@/lib/party/types";
 import { loadYouTubeIframeApi, type YTPlayerInstance } from "@/lib/youtube-iframe";
+import {
+  measurePlayerSurface,
+  type PlayerRectSnapshot,
+  type PlayerSurfaceKind,
+} from "@/lib/player-morph";
 
 export type Track = {
   id: string;
@@ -25,6 +31,9 @@ export type Track = {
   sourceType?: string;
   youtubeVideoId?: string | null;
   thumbnailUrl?: string | null;
+  addedBy?: string | null;
+  votes?: number;
+  votedBy?: string[];
 };
 
 type PartyCreds = { code: string; token: string };
@@ -85,22 +94,36 @@ type PlayerContextValue = {
   playQueue: (tracks: Track[], startIndex?: number) => void;
   playQueueIndex: (index: number) => void;
   addToQueue: (track: Track) => void;
+  removeFromQueue: (index: number) => void;
+  moveQueueItem: (fromIndex: number, toIndex: number) => void;
+  voteQueueItem: (index: number) => void;
+  clearQueue: () => void;
   next: () => void;
   previous: () => void;
   toggle: () => void;
   seek: (value: number) => void;
   audioRef: RefObject<HTMLAudioElement | null>;
+  heroCardRef: RefObject<HTMLElement | null>;
+  heroCoverRef: RefObject<HTMLDivElement | null>;
+  captureMorphSurface: (
+    kind: PlayerSurfaceKind,
+    barEl: HTMLElement | null,
+    coverEl: HTMLElement | null,
+  ) => void;
+  consumeMorphSource: (targetKind: PlayerSurfaceKind) => PlayerRectSnapshot | null;
 
   // Listen Together / Party Sync
   party: PartySnapshot | null;
   partyMember: PartyMemberView | null;
   partyConnected: boolean;
   partyError: string;
+  partyChat: PartyChatMessage[];
   clockRttMs: number | null;
   createParty: (maxMembers?: number) => Promise<string | null>;
   joinParty: (rawCode: string, existingToken?: string) => Promise<boolean>;
   leaveParty: () => Promise<void>;
   sendPartyControl: (action: string, payload?: Record<string, unknown>) => void;
+  sendPartyChat: (message: string) => boolean;
 };
 
 const PARTY_STORAGE_KEY = "soniccloud_active_party";
@@ -152,6 +175,9 @@ function fromPartyTrack(pt: PartyTrack): Track {
     sourceType: pt.sourceType || (pt.videoId ? "YOUTUBE" : "UPLOAD"),
     youtubeVideoId: pt.videoId ?? null,
     thumbnailUrl: pt.thumbnailUrl ?? null,
+    addedBy: pt.addedBy ?? null,
+    votes: pt.votes ?? 0,
+    votedBy: pt.votedBy ?? [],
   };
 }
 
@@ -175,6 +201,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [radioLoading, setRadioLoading] = useState(false);
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
   const lastSaved = useRef("");
+  const heroCardRef = useRef<HTMLElement | null>(null);
+  const heroCoverRef = useRef<HTMLDivElement | null>(null);
+  const lastSurfaceRectsRef = useRef<PlayerRectSnapshot | null>(null);
   const volumeRef = useRef(0.85);
   const shuffleRef = useRef(false);
   const repeatModeRef = useRef<RepeatMode>("off");
@@ -236,6 +265,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [partyMember, setPartyMember] = useState<PartyMemberView | null>(null);
   const [partyConnected, setPartyConnected] = useState(false);
   const [partyError, setPartyError] = useState("");
+  const [partyChat, setPartyChat] = useState<PartyChatMessage[]>([]);
   const [clockRttMs, setClockRttMs] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -288,6 +318,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!sendRawWS({ type: "control", action, ...payload })) {
         setPartyError("Koneksi party belum siap.");
       }
+    },
+    [sendRawWS],
+  );
+
+  const sendPartyChat = useCallback(
+    (message: string) => {
+      const trimmed = message.trim();
+      if (!trimmed) return false;
+      if (!sendRawWS({ type: "chat", message: trimmed })) {
+        setPartyError("Koneksi party belum siap untuk mengirim pesan.");
+        return false;
+      }
+      return true;
     },
     [sendRawWS],
   );
@@ -754,9 +797,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           lastQueueSeqRef.current = snap.state.queueSeq;
           setParty(snap);
           setPartyMember(you);
+          setPartyChat(snap.chat ?? []);
           setQueue(snap.queue.map(fromPartyTrack));
           setQueueIndex(snap.state.queueIndex);
           applyAuthoritativeState(snap.state);
+          return;
+        }
+
+        if (type === "chat") {
+          const chatMsg = msg.chat as PartyChatMessage | undefined;
+          if (chatMsg && chatMsg.id) {
+            setPartyChat((prev) => {
+              if (prev.some((m) => m.id === chatMsg.id)) return prev;
+              const nextList = [...prev, chatMsg];
+              return nextList.length > 100 ? nextList.slice(-100) : nextList;
+            });
+          }
           return;
         }
 
@@ -810,6 +866,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             credsRef.current = null;
             setParty(null);
             setPartyMember(null);
+            setPartyChat([]);
             if (reason === "kicked") setPartyError("Kamu dikeluarkan dari party oleh host.");
             if (reason === "expired") setPartyError("Party telah berakhir.");
           }
@@ -857,6 +914,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             const data = (await res.json()) as { you: PartyMemberView; party: PartySnapshot };
             setParty(data.party);
             setPartyMember(data.you);
+            setPartyChat(data.party.chat ?? []);
             connectPartySocket(parsed.code, parsed.token);
           })
           .catch(() => undefined);
@@ -887,6 +945,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       );
       setParty(data.party);
       setPartyMember(data.you);
+      setPartyChat(data.party.chat ?? []);
       connectPartySocket(data.code, data.token);
       return data.code as string;
     },
@@ -920,6 +979,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       );
       setParty(data.party);
       setPartyMember(data.you);
+      setPartyChat(data.party.chat ?? []);
       connectPartySocket(data.code, data.token);
       return true;
     },
@@ -939,6 +999,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     disconnectPartySocket();
     setParty(null);
     setPartyMember(null);
+    setPartyChat([]);
   }, [disconnectPartySocket]);
 
   const play = useCallback(
@@ -1133,6 +1194,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [current, party, partyConnected, sendPartyControl],
   );
 
+  const captureMorphSurface = useCallback(
+    (kind: PlayerSurfaceKind, barEl: HTMLElement | null, coverEl: HTMLElement | null) => {
+      const snap = measurePlayerSurface(kind, barEl, coverEl);
+      if (snap) {
+        lastSurfaceRectsRef.current = snap;
+      }
+    },
+    [],
+  );
+
+  const consumeMorphSource = useCallback(
+    (targetKind: PlayerSurfaceKind): PlayerRectSnapshot | null => {
+      const snap = lastSurfaceRectsRef.current;
+      if (!snap || snap.kind === targetKind) return null;
+      if (Date.now() - snap.capturedAt > 1500) return null;
+      lastSurfaceRectsRef.current = null;
+      return snap;
+    },
+    [],
+  );
+
   const setVolume = useCallback((value: number) => {
     const clamped = Math.max(0, Math.min(1, value));
     volumeRef.current = clamped;
@@ -1160,6 +1242,86 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [party, partyConnected, playLocalTrack, queue, sendPartyControl],
   );
 
+  const removeFromQueue = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= queue.length) return;
+      if (party && partyConnected) {
+        sendPartyControl("queueRemove", { index, songId: queue[index].id });
+        return;
+      }
+      setQueue((prev) => {
+        if (index < 0 || index >= prev.length) return prev;
+        const nextList = prev.filter((_, idx) => idx !== index);
+        return nextList;
+      });
+      setQueueIndex((prevIdx) => {
+        if (queue.length <= 1) return -1;
+        if (index < prevIdx) return prevIdx - 1;
+        if (index === prevIdx) return Math.min(prevIdx, queue.length - 2);
+        return prevIdx;
+      });
+    },
+    [party, partyConnected, queue, sendPartyControl],
+  );
+
+  const moveQueueItem = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= queue.length ||
+        toIndex >= queue.length ||
+        fromIndex === toIndex
+      ) {
+        return;
+      }
+      if (party && partyConnected) {
+        sendPartyControl("queueMove", {
+          fromIndex,
+          toIndex,
+          songId: queue[fromIndex].id,
+        });
+        return;
+      }
+      setQueue((prev) => {
+        const copy = [...prev];
+        const [moved] = copy.splice(fromIndex, 1);
+        copy.splice(toIndex, 0, moved);
+        return copy;
+      });
+      setQueueIndex((prevIdx) => {
+        if (prevIdx === fromIndex) return toIndex;
+        if (fromIndex < prevIdx && toIndex >= prevIdx) return prevIdx - 1;
+        if (fromIndex > prevIdx && toIndex <= prevIdx) return prevIdx + 1;
+        return prevIdx;
+      });
+    },
+    [party, partyConnected, queue, sendPartyControl],
+  );
+
+  const voteQueueItem = useCallback(
+    (index: number) => {
+      if (!party || !partyConnected) return;
+      if (index <= queueIndex || index >= queue.length) return;
+      sendPartyControl("queueVote", { index, songId: queue[index].id });
+    },
+    [party, partyConnected, queue, queueIndex, sendPartyControl],
+  );
+
+  const clearQueue = useCallback(() => {
+    if (party && partyConnected) {
+      sendPartyControl("queueClear");
+      return;
+    }
+    if (current) {
+      setQueue([current]);
+      setQueueIndex(0);
+    } else {
+      setQueue([]);
+      setQueueIndex(-1);
+    }
+  }, [current, party, partyConnected, sendPartyControl]);
+
   return (
     <PlayerContext.Provider
       value={{
@@ -1184,20 +1346,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         playQueue,
         playQueueIndex,
         addToQueue,
+        removeFromQueue,
+        moveQueueItem,
+        voteQueueItem,
+        clearQueue,
         next,
         previous,
         toggle,
         seek,
         audioRef,
+        heroCardRef,
+        heroCoverRef,
+        captureMorphSurface,
+        consumeMorphSource,
         party,
         partyMember,
         partyConnected,
         partyError,
+        partyChat,
         clockRttMs,
         createParty,
         joinParty,
         leaveParty,
         sendPartyControl,
+        sendPartyChat,
       }}
     >
       {children}

@@ -13,18 +13,25 @@ enum Role {
 }
 
 model User {
-  id               String             @id @default(uuid()) @db.Uuid
-  email            String             @unique @db.VarChar(255)
-  passwordHash     String             @map("password_hash") @db.Text
-  displayName      String             @map("display_name") @db.VarChar(100)
-  role             Role               @default(USER)
-  isActive         Boolean            @default(true) @map("is_active")
-  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  playlists        Playlist[]
-  favorites        Favorite[]
-  listeningHistory ListeningHistory[]
+  id                   String             @id @default(uuid()) @db.Uuid
+  email                String             @unique @db.VarChar(255)
+  passwordHash         String             @map("password_hash") @db.Text
+  displayName          String             @map("display_name") @db.VarChar(100)
+  role                 Role               @default(USER)
+  isActive             Boolean            @default(true) @map("is_active")
+  googleSub            String?            @map("google_sub") @db.VarChar(128)
+  customAvatarUrl      String?            @map("custom_avatar_url") @db.Text
+  googleAvatarUrl      String?            @map("google_avatar_url") @db.Text
+  googleAccessToken    String?            @map("google_access_token") @db.Text
+  googleRefreshToken   String?            @map("google_refresh_token") @db.Text
+  googleTokenExpiresAt DateTime?          @map("google_token_expires_at") @db.Timestamptz(6)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  playlists            Playlist[]
+  favorites            Favorite[]
+  listeningHistory     ListeningHistory[]
 
+  @@index([googleSub])
   @@map("users")
 }
 

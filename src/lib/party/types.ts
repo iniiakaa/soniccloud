@@ -7,7 +7,20 @@ export type PartyTrack = {
   genre?: string | null;
   thumbnailUrl?: string | null;
   durationMs?: number | null;
+  addedBy?: string | null;
+  votes?: number;
+  votedBy?: string[];
   fromAutoplay?: boolean;
+};
+
+export type PartyChatMessage = {
+  id: string;
+  memberId: string;
+  userId: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  message: string;
+  sentAtMs: number;
 };
 
 export type PartyMemberView = {
@@ -43,6 +56,7 @@ export type PartySnapshot = {
   state: PartyStateWire;
   queue: PartyTrack[];
   members: PartyMemberView[];
+  chat?: PartyChatMessage[];
 };
 
 export type PartyPreview = {

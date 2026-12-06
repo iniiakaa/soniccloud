@@ -64,6 +64,8 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
     previous,
     seek,
     playQueueIndex,
+    heroCardRef,
+    heroCoverRef,
     party,
   } = usePlayer();
 
@@ -105,8 +107,8 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
 
     const overlay = fsOverlayRef.current;
     const fsCover = fsCoverRef.current;
-    const miniBar = miniBarRef.current;
-    const miniCover = miniCoverRef.current;
+    const miniBar = miniBarRef.current ?? heroCardRef.current;
+    const miniCover = miniCoverRef.current ?? heroCoverRef.current;
 
     const reducedMotion =
       typeof window !== "undefined" &&
@@ -149,7 +151,8 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
       const right = Math.max(0, window.innerWidth - miniBarRect.right);
       const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
       const left = Math.max(0, miniBarRect.left);
-      const pillRadius = Math.round(miniBarRect.height / 2);
+      const pillRadius = miniBarRect.height > 90 ? 22 : Math.round(miniBarRect.height / 2);
+      const smallCoverRadius = miniCoverRect.width > 90 ? "18px" : "6px";
 
       const dx = miniCoverRect.left - fsCoverRect.left;
       const dy = miniCoverRect.top - fsCoverRect.top;
@@ -164,7 +167,7 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
       fsCover.style.transition = "none";
       fsCover.style.transformOrigin = "top left";
       fsCover.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
-      fsCover.style.borderRadius = "6px";
+      fsCover.style.borderRadius = smallCoverRadius;
 
       void overlay.offsetHeight;
 
@@ -205,7 +208,8 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
       const right = Math.max(0, window.innerWidth - miniBarRect.right);
       const bottom = Math.max(0, window.innerHeight - miniBarRect.bottom);
       const left = Math.max(0, miniBarRect.left);
-      const pillRadius = Math.round(miniBarRect.height / 2);
+      const pillRadius = miniBarRect.height > 90 ? 22 : Math.round(miniBarRect.height / 2);
+      const smallCoverRadius = miniCoverRect.width > 90 ? "18px" : "6px";
 
       const dx = miniCoverRect.left - fsCoverRect.left;
       const dy = miniCoverRect.top - fsCoverRect.top;
@@ -233,7 +237,7 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
         fsCover.style.transition =
           "transform 460ms cubic-bezier(0.32, 0.96, 0.28, 1.06), border-radius 460ms cubic-bezier(0.32, 0.96, 0.28, 1.04)";
         fsCover.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
-        fsCover.style.borderRadius = "6px";
+        fsCover.style.borderRadius = smallCoverRadius;
       });
 
       timerId = window.setTimeout(clearInlineStyles, 480);
@@ -244,7 +248,7 @@ export function FullScreenPlayer({ miniBarRef, miniCoverRef }: FullScreenPlayerP
         clearInlineStyles();
       };
     }
-  }, [fullScreenOpen, miniBarRef, miniCoverRef]);
+  }, [fullScreenOpen, miniBarRef, miniCoverRef, heroCardRef, heroCoverRef]);
 
   useEffect(() => {
     if (!fullScreenOpen || !currentSongId || !currentTitle) return;

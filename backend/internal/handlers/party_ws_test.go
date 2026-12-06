@@ -130,4 +130,26 @@ func TestPartyWebSocketSubprotocolAndPlaybackSync(t *testing.T) {
 	if !seenQueue || !seenState {
 		t.Fatalf("expected both queue and state frames, got queue=%v state=%v", seenQueue, seenState)
 	}
+
+	// Send chat -> expect chat broadcast.
+	if err := conn.WriteJSON(map[string]any{
+		"type":    protocol.FrameChat,
+		"message": "Halo semua!",
+	}); err != nil {
+		t.Fatalf("write chat failed: %v", err)
+	}
+	_, rawChat, err := conn.ReadMessage()
+	if err != nil {
+		t.Fatalf("read chat broadcast failed: %v", err)
+	}
+	var chatEnv struct {
+		Type string `json:"type"`
+		Chat struct {
+			DisplayName string `json:"displayName"`
+			Message     string `json:"message"`
+		} `json:"chat"`
+	}
+	if err := json.Unmarshal(rawChat, &chatEnv); err != nil || chatEnv.Type != protocol.FrameChat || chatEnv.Chat.Message != "Halo semua!" {
+		t.Fatalf("expected chat frame, got: %s", string(rawChat))
+	}
 }

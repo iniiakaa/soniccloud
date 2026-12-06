@@ -7,7 +7,9 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"soniccloud/backend/internal/clock"
 	"soniccloud/backend/internal/codes"
@@ -79,6 +81,7 @@ type Member struct {
 	Token            string      `json:"-"`
 	FrameBudget      TokenBucket `json:"-"`
 	ControlBudget    TokenBucket `json:"-"`
+	ChatBudget       TokenBucket `json:"-"`
 }
 
 // MemberView is the public/snapshot representation of a member with host status.
@@ -144,6 +147,17 @@ type StateWire struct {
 	AutoplayEnabled bool            `json:"autoplayEnabled"`
 }
 
+// ChatMessage represents a single live message sent inside a Listen Together room.
+type ChatMessage struct {
+	ID          string  `json:"id"`
+	MemberID    string  `json:"memberId"`
+	UserID      string  `json:"userId"`
+	DisplayName string  `json:"displayName"`
+	AvatarURL   *string `json:"avatarUrl,omitempty"`
+	Message     string  `json:"message"`
+	SentAtMs    int64   `json:"sentAtMs"`
+}
+
 // PartySnapshot is the full room state sent on create, join, welcome, and GET.
 type PartySnapshot struct {
 	Code            string            `json:"code"`
@@ -154,6 +168,7 @@ type PartySnapshot struct {
 	State           StateWire         `json:"state"`
 	Queue           []*protocol.Track `json:"queue"`
 	Members         []MemberView      `json:"members"`
+	Chat            []ChatMessage     `json:"chat"`
 }
 
 // PartyPreview is the unauthenticated preview metadata for an invite code.
@@ -180,6 +195,7 @@ type Party struct {
 	EmptySinceMs    *int64
 	Members         map[string]*Member
 	State           PlaybackState
+	Chat            []ChatMessage
 	cfg             config.Config
 }
 
@@ -284,6 +300,7 @@ func (s *PartyStore) Create(userID, displayName string, avatarURL *string, req p
 		Token:         token,
 		FrameBudget:   newTokenBucket(s.cfg.JamFrameRatePerSecond, nowMs),
 		ControlBudget: newTokenBucket(s.cfg.JamControlRatePerSecond, nowMs),
+		ChatBudget:    newTokenBucket(4, nowMs),
 	}
 
 	p := &Party{
@@ -360,6 +377,7 @@ func (s *PartyStore) Join(rawCode, userID, displayName string, avatarURL *string
 		Token:         token,
 		FrameBudget:   newTokenBucket(p.cfg.JamFrameRatePerSecond, nowMs),
 		ControlBudget: newTokenBucket(p.cfg.JamControlRatePerSecond, nowMs),
+		ChatBudget:    newTokenBucket(4, nowMs),
 	}
 	p.Members[memberID] = member
 	return p, member, p.snapshotLocked(), false, nil
@@ -499,6 +517,49 @@ func (p *Party) CheckFrameBudget(memberID string) bool {
 	}
 	m.LastSeenMs = nowMs
 	return m.FrameBudget.Allow(nowMs)
+}
+
+// AddChatMessage validates, rate-limits, and appends a live chat message to the room history.
+func (p *Party) AddChatMessage(memberID, rawMessage string) (ChatMessage, error) {
+	text := strings.TrimSpace(rawMessage)
+	if text == "" {
+		return ChatMessage{}, newPartyError(http.StatusBadRequest, "empty_message", "Pesan obrolan tidak boleh kosong.")
+	}
+	if utf8.RuneCountInString(text) > 500 {
+		return ChatMessage{}, newPartyError(http.StatusBadRequest, "message_too_long", "Pesan maksimal 500 karakter.")
+	}
+
+	nowMs := clock.NowMs()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	actor := p.Members[memberID]
+	if actor == nil {
+		return ChatMessage{}, newPartyError(http.StatusUnauthorized, "not_a_member", "Bukan anggota party.")
+	}
+	if !actor.ChatBudget.Allow(nowMs) {
+		return ChatMessage{}, newPartyError(http.StatusTooManyRequests, "rate_limited", "Terlalu banyak pesan obrolan.")
+	}
+
+	msgID, err := randomHex(8)
+	if err != nil {
+		msgID = actor.MemberID
+	}
+
+	msg := ChatMessage{
+		ID:          msgID,
+		MemberID:    actor.MemberID,
+		UserID:      actor.UserID,
+		DisplayName: actor.DisplayName,
+		AvatarURL:   actor.AvatarURL,
+		Message:     text,
+		SentAtMs:    nowMs,
+	}
+	p.Chat = append(p.Chat, msg)
+	if len(p.Chat) > 100 {
+		p.Chat = append([]ChatMessage(nil), p.Chat[len(p.Chat)-100:]...)
+	}
+	return msg, nil
 }
 
 // ControlInput holds parameters for a party control mutation.
@@ -755,6 +816,42 @@ func (p *Party) ApplyControl(actorID string, in ControlInput) (ControlOutcome, e
 		out.QueueChanged = true
 		out.StateChanged = true
 
+	case protocol.ActionQueueVote:
+		if in.Index == nil {
+			return out, newPartyError(http.StatusBadRequest, "missing_index", "index wajib diisi.")
+		}
+		idx := resolveIndexBySongID(p.State.Queue, *in.Index, in.SongID)
+		if idx <= p.State.QueueIndex || idx >= len(p.State.Queue) {
+			return out, newPartyError(http.StatusBadRequest, "invalid_vote_index", "Hanya lagu berikutnya di antrean yang dapat diberi vote.")
+		}
+		track := p.State.Queue[idx]
+		foundIdx := -1
+		for i, uid := range track.VotedBy {
+			if uid == actor.UserID {
+				foundIdx = i
+				break
+			}
+		}
+		if foundIdx >= 0 {
+			track.VotedBy = append(track.VotedBy[:foundIdx], track.VotedBy[foundIdx+1:]...)
+		} else {
+			track.VotedBy = append(track.VotedBy, actor.UserID)
+		}
+		track.Votes = len(track.VotedBy)
+
+		upcomingStart := p.State.QueueIndex + 1
+		if upcomingStart < len(p.State.Queue) {
+			upcoming := p.State.Queue[upcomingStart:]
+			sort.SliceStable(upcoming, func(i, j int) bool {
+				return upcoming[i].Votes > upcoming[j].Votes
+			})
+		}
+
+		p.State.QueueSeq++
+		p.State.UpdatedBy = actorPtr
+		p.State.UpdatedAtMs = nowMs
+		out.QueueChanged = true
+
 	case protocol.ActionQueueMove:
 		if in.FromIndex == nil || in.ToIndex == nil {
 			return out, newPartyError(http.StatusBadRequest, "missing_index", "fromIndex dan toIndex wajib diisi.")
@@ -961,6 +1058,8 @@ func (s *PartyStore) Sweep(nowMs int64) SweepResult {
 }
 
 func (p *Party) snapshotLocked() PartySnapshot {
+	chatCopy := make([]ChatMessage, len(p.Chat))
+	copy(chatCopy, p.Chat)
 	return PartySnapshot{
 		Code:            p.Code,
 		HostMemberID:    p.HostMemberID,
@@ -970,6 +1069,7 @@ func (p *Party) snapshotLocked() PartySnapshot {
 		State:           p.stateWireLocked(),
 		Queue:           cloneQueue(p.State.Queue),
 		Members:         p.membersViewLocked(),
+		Chat:            chatCopy,
 	}
 }
 

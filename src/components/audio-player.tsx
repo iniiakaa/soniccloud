@@ -1,6 +1,7 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Maximize2,
   Mic2,
@@ -17,6 +18,7 @@ import {
 import { usePlayer } from "@/components/player-provider";
 import { DynamicCover } from "@/components/dynamic-cover";
 import { FullScreenPlayer } from "@/components/full-screen-player";
+import { animatePlayerSurfaceMorph } from "@/lib/player-morph";
 import { formatDuration } from "@/lib/format";
 
 export function AudioPlayer() {
@@ -40,18 +42,57 @@ export function AudioPlayer() {
     toggleRadioAutoplay,
     fullScreenOpen,
     setFullScreenOpen,
+    captureMorphSurface,
+    consumeMorphSource,
     party,
     partyConnected,
   } = usePlayer();
 
+  const pathname = usePathname();
   const miniBarRef = useRef<HTMLDivElement | null>(null);
   const miniCoverRef = useRef<HTMLDivElement | null>(null);
+  const hideBottomDock = pathname.startsWith("/party") && Boolean(party);
+  const hasSessionPlayer = Boolean(current || party);
+  const prevHiddenRef = useRef(hideBottomDock);
 
-  if (!current && !party) return null;
+  useLayoutEffect(() => {
+    const wasHidden = prevHiddenRef.current;
+    prevHiddenRef.current = hideBottomDock;
+
+    if (!hasSessionPlayer || hideBottomDock || !miniBarRef.current) return;
+
+    let cancelMorph: (() => void) | undefined;
+    if (wasHidden) {
+      const src = consumeMorphSource("mini");
+      if (src) {
+        const radius = Math.round(miniBarRef.current.getBoundingClientRect().height / 2) || 29;
+        cancelMorph = animatePlayerSurfaceMorph(src, miniBarRef.current, radius);
+      }
+    }
+
+    const syncRect = () =>
+      captureMorphSurface("mini", miniBarRef.current, miniCoverRef.current);
+    syncRect();
+    const timer = window.setTimeout(syncRect, 580);
+    return () => {
+      window.clearTimeout(timer);
+      cancelMorph?.();
+    };
+  }, [hasSessionPlayer, hideBottomDock, pathname, current?.id, captureMorphSurface, consumeMorphSource]);
+
+  useEffect(() => {
+    if (!hasSessionPlayer || hideBottomDock) return;
+    const sync = () => captureMorphSurface("mini", miniBarRef.current, miniCoverRef.current);
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [hasSessionPlayer, hideBottomDock, captureMorphSurface]);
+
+  if (!hasSessionPlayer) return null;
 
   return (
     <>
-      <div className="player-dock">
+      {!hideBottomDock && (
+        <div className="player-dock">
         <div
           ref={miniBarRef}
           className={`player-bar ${fullScreenOpen ? "is-morphed" : ""}`}
@@ -217,7 +258,8 @@ export function AudioPlayer() {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      )}
       <FullScreenPlayer miniBarRef={miniBarRef} miniCoverRef={miniCoverRef} />
     </>
   );

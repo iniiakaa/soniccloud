@@ -56,7 +56,7 @@ export function TrackListPanel({
               )}
               <button
                 type="button"
-                className="small-action text-[#c24423]"
+                className="small-action text-[var(--key-color)]"
                 aria-label={`Putar ${track.title}`}
                 onClick={() => playQueue(tracks, idx)}
               >

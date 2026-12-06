@@ -6,6 +6,8 @@ export type SessionUser = {
   displayName: string;
   role: "USER" | "ADMIN";
   isActive: boolean;
+  avatarUrl?: string | null;
+  googleConnected?: boolean;
 };
 
 export function getGoApiOrigin() {

@@ -68,7 +68,7 @@ export default async function HomePage() {
         </div>
         <div className="relative z-10 hidden md:block">
           <div
-            className="grid place-items-center rounded-2xl border border-[#c24423]/20 bg-[#eae2d7] text-[#c24423] shadow-inner"
+            className="grid place-items-center rounded-2xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] text-[var(--key-color)] shadow-inner"
             style={{ width: 118, height: 118, fontSize: 52 }}
           >
             ♫
@@ -81,7 +81,7 @@ export default async function HomePage() {
           <h2>Trending YouTube Music</h2>
           <p>{songs.length} lagu populer langsung dari Google</p>
         </div>
-        <Link href="/search" className="text-xs font-semibold text-[#c24423] hover:underline">
+        <Link href="/search" className="text-xs font-semibold text-[var(--key-color)] hover:underline">
           Lihat semua →
         </Link>
       </div>
@@ -95,7 +95,7 @@ export default async function HomePage() {
           <div className="section-heading">
             <div>
               <h2 className="flex items-center gap-2">
-                <Sparkles size={18} className="text-[#c24423]" />
+                <Sparkles size={18} className="text-[var(--key-color)]" />
                 Rekomendasi untukmu
               </h2>
               <p>Dipilih berdasarkan riwayat putar dan genre favoritmu</p>
@@ -110,7 +110,7 @@ export default async function HomePage() {
           <div className="section-heading">
             <div>
               <h2 className="flex items-center gap-2">
-                <TrendingUp size={18} className="text-[#c24423]" />
+                <TrendingUp size={18} className="text-[var(--key-color)]" />
                 Sedang populer
               </h2>
               <p>Lagu yang paling sering diputar dan disukai</p>
@@ -127,7 +127,7 @@ export default async function HomePage() {
               <h2>Rekomendasi playlist</h2>
               <p>Playlist publik pilihan untuk menemani harimu</p>
             </div>
-            <Link href="/playlists" className="text-xs font-semibold text-[#c24423] hover:underline">
+            <Link href="/playlists" className="text-xs font-semibold text-[var(--key-color)] hover:underline">
               Lihat playlist →
             </Link>
           </div>

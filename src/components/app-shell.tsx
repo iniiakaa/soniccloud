@@ -2,9 +2,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getSessionUser } from "@/lib/go-api";
 import { AudioPlayer } from "@/components/audio-player";
+import { QueueChatPanel } from "@/components/queue-chat-panel";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { SignOutButton } from "@/components/sign-out-button";
-import { LogIn, Plus, Search } from "lucide-react";
+import { Topbar } from "@/components/topbar";
+import { LogIn } from "lucide-react";
 
 export async function AppShell({ children }: { children: ReactNode }) {
   const user = await getSessionUser();
@@ -28,17 +30,28 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <SidebarNav isAdmin={user?.role === "ADMIN"} />
 
         <div className="sidebar-bottom">
-          <div className="mb-1 flex items-center justify-between rounded-xl px-2.5 py-2 text-[11px] bg-[#eae2d7]/70 text-muted">
-            <span className="flex items-center gap-1.5 font-medium">
-              <span className="inline-block h-2 w-2 rounded-full bg-[#1f8a5b]" />
-              Innertube Sync
+          <div className="sidebar-codec-pill">
+            <span className="flex items-center gap-1.5 font-medium text-muted">
+              <span className="inline-block h-2 w-2 rounded-full bg-[#2a8c62]" />
+              Opus 160k
             </span>
-            <span className="font-semibold text-[#241f1b]">Aktif</span>
+            <span className="font-semibold tabular-nums">48 kHz</span>
           </div>
           {user ? (
             <>
               <Link href="/profile" className="profile-chip">
-                <span className="avatar">{initial}</span>
+                <span className="avatar overflow-hidden">
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.displayName || "Profil"}
+                      className="h-full w-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    initial
+                  )}
+                </span>
                 <span className="min-w-0">
                   <b className="block truncate">{user.displayName || "Pengguna"}</b>
                   <small>{user.role === "ADMIN" ? "Administrator" : "Host & Pendengar"}</small>
@@ -55,36 +68,26 @@ export async function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="main-area">
-        <header className="topbar">
-          <div>
-            <span className="eyebrow">SOCIAL MUSIC WEB</span>
-            <div className="topbar-title">SonicCloud</div>
-          </div>
-          <div className="topbar-actions">
-            <Link href="/search" className="top-search">
-              <Search size={15} />
-              <span>Cari lagu atau genre...</span>
-            </Link>
-            {user ? (
-              <>
-                <Link href="/playlists" className="button button-primary button-small hidden sm:inline-flex">
-                  <Plus size={14} /> Buat Playlist
-                </Link>
-                <Link href="/profile" className="avatar" title={user.displayName}>
-                  {initial}
-                </Link>
-              </>
-            ) : (
-              <Link href="/login" className="button button-outline button-small">
-                Masuk
-              </Link>
-            )}
-          </div>
-        </header>
+        <Topbar user={user} />
         <div className="page-content">{children}</div>
+        <footer className="mt-10 border-t border-[var(--divider)] px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+          <span>© 2026 SonicCloud Social Music Web</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/" className="hover:underline">
+              Home
+            </Link>
+            <Link href="/privacy" className="hover:underline">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:underline">
+              Terms of Service
+            </Link>
+          </div>
+        </footer>
         <div className="bottom-spacer" />
       </main>
       <AudioPlayer />
+      <QueueChatPanel />
     </div>
   );
 }

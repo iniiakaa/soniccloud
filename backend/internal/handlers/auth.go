@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -204,12 +207,14 @@ func (h *AuthHandler) Profile(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{
-			"id":          u.ID,
-			"email":       u.Email,
-			"displayName": u.DisplayName,
-			"role":        u.Role,
-			"isActive":    u.IsActive,
-			"createdAt":   createdAt,
+			"id":              u.ID,
+			"email":           u.Email,
+			"displayName":     u.DisplayName,
+			"role":            u.Role,
+			"isActive":        u.IsActive,
+			"avatarUrl":       u.AvatarURL,
+			"googleConnected": u.GoogleConnected,
+			"createdAt":       createdAt,
 		},
 		"stats": map[string]int{
 			"playlists": playlistsCount,
@@ -220,21 +225,51 @@ func (h *AuthHandler) Profile(w http.ResponseWriter, r *http.Request) {
 
 type updateProfileRequest struct {
 	DisplayName     *string `json:"displayName"`
+	AvatarURL       *string `json:"avatarUrl"`
 	CurrentPassword *string `json:"currentPassword"`
 	NewPassword     *string `json:"newPassword"`
 }
 
-// UpdateProfile updates the authenticated user's own displayName and/or password.
+func validateAvatarURL(raw string) (*string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		if len(trimmed) > 2048 {
+			return nil, errors.New("URL foto profil terlalu panjang.")
+		}
+		return &trimmed, nil
+	}
+	if strings.HasPrefix(lower, "data:image/jpeg;base64,") ||
+		strings.HasPrefix(lower, "data:image/jpg;base64,") ||
+		strings.HasPrefix(lower, "data:image/png;base64,") ||
+		strings.HasPrefix(lower, "data:image/webp;base64,") {
+		if len(trimmed) > 360*1024 {
+			return nil, errors.New("Ukuran foto profil terlalu besar (maksimal 350 KB).")
+		}
+		return &trimmed, nil
+	}
+	return nil, errors.New("Format foto profil tidak didukung. Gunakan JPG, PNG, WebP, atau URL http(s).")
+}
+
+// UpdateProfile updates the authenticated user's own displayName, avatarUrl, and/or password.
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
 	var req updateProfileRequest
-	if err := httpx.DecodeJSON(w, r, &req, 16*1024); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "Data profil tidak valid.")
+	if err := httpx.DecodeJSON(w, r, &req, 512*1024); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "Data profil tidak valid atau ukuran foto terlalu besar.")
 		return
 	}
 
 	var curName, curHash string
-	if err := h.db.QueryRow(r.Context(), `SELECT display_name, password_hash FROM users WHERE id = $1::uuid`, u.ID).Scan(&curName, &curHash); err != nil {
+	var curCustomAvatar, curGoogleAvatar *string
+	if err := h.db.QueryRow(
+		r.Context(),
+		`SELECT display_name, password_hash, custom_avatar_url, google_avatar_url FROM users WHERE id = $1::uuid`,
+		u.ID,
+	).Scan(&curName, &curHash, &curCustomAvatar, &curGoogleAvatar); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal memuat profil.")
 		return
 	}
@@ -247,6 +282,16 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		newName = trimmed
+	}
+
+	newCustomAvatar := curCustomAvatar
+	if req.AvatarURL != nil {
+		validated, err := validateAvatarURL(*req.AvatarURL)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		newCustomAvatar = validated
 	}
 
 	newHash := curHash
@@ -272,13 +317,24 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		newHash = hashed
 	}
 
+	nowEpoch := time.Now().Unix()
 	if _, err := h.db.Exec(
 		r.Context(),
-		`UPDATE users SET display_name = $1, password_hash = $2, updated_at = NOW() WHERE id = $3::uuid`,
-		newName, newHash, u.ID,
+		`UPDATE users SET display_name = $1, password_hash = $2, custom_avatar_url = $3, updated_at = NOW() WHERE id = $4::uuid`,
+		newName, newHash, newCustomAvatar, u.ID,
 	); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal memperbarui profil.")
 		return
+	}
+
+	var effectiveAvatar *string
+	if newCustomAvatar != nil && strings.HasPrefix(*newCustomAvatar, "data:image/") {
+		s := fmt.Sprintf("/api/avatars/%s?v=%d", u.ID, nowEpoch)
+		effectiveAvatar = &s
+	} else if newCustomAvatar != nil && *newCustomAvatar != "" {
+		effectiveAvatar = newCustomAvatar
+	} else {
+		effectiveAvatar = curGoogleAvatar
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -287,9 +343,53 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 			"id":          u.ID,
 			"email":       u.Email,
 			"displayName": newName,
+			"avatarUrl":   effectiveAvatar,
 			"role":        u.Role,
 		},
 	})
+}
+
+// Avatar serves a user's uploaded custom avatar image from PostgreSQL with immutable caching.
+func (h *AuthHandler) Avatar(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if !httpx.IsUUID(id) {
+		http.NotFound(w, r)
+		return
+	}
+	var raw *string
+	err := h.db.QueryRow(
+		r.Context(),
+		`SELECT custom_avatar_url FROM users WHERE id = $1::uuid AND is_active = true`,
+		id,
+	).Scan(&raw)
+	if err != nil || raw == nil || !strings.HasPrefix(*raw, "data:image/") {
+		http.NotFound(w, r)
+		return
+	}
+	meta, b64, ok := strings.Cut(*raw, ";base64,")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	mime := strings.TrimPrefix(meta, "data:")
+	switch mime {
+	case "image/jpeg", "image/jpg":
+		mime = "image/jpeg"
+	case "image/png", "image/webp":
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func isValidEmail(email string) bool {
