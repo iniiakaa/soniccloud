@@ -60,20 +60,20 @@ export function AudioPlayer() {
     const wasHidden = prevHiddenRef.current;
     prevHiddenRef.current = hideBottomDock;
 
-    if (!hasSessionPlayer || hideBottomDock || !miniBarRef.current) return;
+    const barEl = miniBarRef.current;
+    const coverEl = miniCoverRef.current;
+    if (!hasSessionPlayer || hideBottomDock || !barEl) return;
 
     let cancelMorph: (() => void) | undefined;
-    if (wasHidden) {
-      const src = consumeMorphSource("mini");
-      if (src) {
-        const radius = Math.round(miniBarRef.current.getBoundingClientRect().height / 2) || 29;
-        cancelMorph = animatePlayerSurfaceMorph(src, miniBarRef.current, radius);
-      }
+    const src = wasHidden ? consumeMorphSource("mini") : null;
+    const syncRect = () => captureMorphSurface("mini", barEl, coverEl);
+    // Capture untransformed resting rect before FLIP mutates style.transform
+    syncRect();
+    if (src) {
+      const radius = Math.round(barEl.getBoundingClientRect().height / 2) || 31;
+      cancelMorph = animatePlayerSurfaceMorph(src, barEl, radius);
     }
 
-    const syncRect = () =>
-      captureMorphSurface("mini", miniBarRef.current, miniCoverRef.current);
-    syncRect();
     const timer = window.setTimeout(syncRect, 580);
     return () => {
       window.clearTimeout(timer);

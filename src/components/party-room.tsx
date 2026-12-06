@@ -158,15 +158,17 @@ export function PartyRoom({
   }, [party]);
 
   useLayoutEffect(() => {
-    if (!party || !heroCardRef.current) return;
+    const cardEl = heroCardRef.current;
+    const coverEl = heroCoverRef.current;
+    if (!party || !cardEl) return;
     let cancelMorph: (() => void) | undefined;
     const src = consumeMorphSource("hero");
-    if (src) {
-      cancelMorph = animatePlayerSurfaceMorph(src, heroCardRef.current, 22);
-    }
-    const syncRect = () =>
-      captureMorphSurface("hero", heroCardRef.current, heroCoverRef.current);
+    const syncRect = () => captureMorphSurface("hero", cardEl, coverEl);
+    // Capture untransformed resting rect before FLIP mutates style.transform
     syncRect();
+    if (src) {
+      cancelMorph = animatePlayerSurfaceMorph(src, cardEl, 22);
+    }
     const timer = window.setTimeout(syncRect, 580);
     return () => {
       window.clearTimeout(timer);

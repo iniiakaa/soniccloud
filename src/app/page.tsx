@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { SongGrid } from "@/components/song-grid";
 import { fetchGoApi } from "@/lib/go-api";
@@ -31,7 +32,24 @@ type GenreItem = { id: string; name: string };
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+function HomeCatalogSkeleton() {
+  return (
+    <div className="animate-pulse mt-6">
+      <div className="mb-4 h-5 w-48 rounded-lg bg-[var(--neu-surface-inset)]" />
+      <div className="song-grid">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="song-card">
+            <div className="aspect-square w-full rounded-xl bg-[var(--neu-surface-inset)]" />
+            <div className="mt-3 h-3.5 w-3/4 rounded bg-[var(--neu-surface-inset)]" />
+            <div className="mt-1.5 h-3 w-1/2 rounded bg-[var(--neu-surface-inset)]" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function HomeCatalogContent() {
   const [songsRes, genresRes, recRes] = await Promise.all([
     fetchGoApi<SongItem[]>("/api/songs?limit=12"),
     fetchGoApi<GenreItem[]>("/api/genres"),
@@ -45,37 +63,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <section className="hero">
-        <div className="hero-content">
-          <div className="hero-kicker">LISTEN NOW</div>
-          <h1>
-            Musik &amp; Listen Together
-            <br />
-            dalam satu ruang.
-          </h1>
-          <p>
-            Putar koleksi lagu cloud dan YouTube Music secara langsung, susun playlist, dan
-            dengarkan serempak bersama teman lewat Party Sync.
-          </p>
-          <div className="flex flex-wrap gap-3 mt-5">
-            <Link href="/search" className="button button-primary">
-              <Search size={15} strokeWidth={2} /> Jelajahi &amp; Cari Lagu
-            </Link>
-            <Link href="/party" className="button button-outline">
-              <AudioLines size={15} strokeWidth={2} /> Listen Together
-            </Link>
-          </div>
-        </div>
-        <div className="relative z-10 hidden md:block">
-          <div
-            className="grid place-items-center rounded-2xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] text-[var(--key-color)] shadow-inner"
-            style={{ width: 118, height: 118 }}
-          >
-            <Disc3 size={52} strokeWidth={1.5} />
-          </div>
-        </div>
-      </section>
-
       <div className="section-heading">
         <div>
           <h2>Trending YouTube Music</h2>
@@ -165,6 +152,47 @@ export default async function HomePage() {
           </Link>
         ))}
       </div>
+    </>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-content">
+          <div className="hero-kicker">LISTEN NOW</div>
+          <h1>
+            Musik &amp; Listen Together
+            <br />
+            dalam satu ruang.
+          </h1>
+          <p>
+            Putar koleksi lagu cloud dan YouTube Music secara langsung, susun playlist, dan
+            dengarkan serempak bersama teman lewat Party Sync.
+          </p>
+          <div className="flex flex-wrap gap-3 mt-5">
+            <Link href="/search" className="button button-primary">
+              <Search size={15} strokeWidth={2} /> Jelajahi &amp; Cari Lagu
+            </Link>
+            <Link href="/party" className="button button-outline">
+              <AudioLines size={15} strokeWidth={2} /> Listen Together
+            </Link>
+          </div>
+        </div>
+        <div className="relative z-10 hidden md:block">
+          <div
+            className="grid place-items-center rounded-2xl border border-[var(--divider)] bg-[var(--neu-surface-inset)] text-[var(--key-color)] shadow-inner"
+            style={{ width: 118, height: 118 }}
+          >
+            <Disc3 size={52} strokeWidth={1.5} />
+          </div>
+        </div>
+      </section>
+
+      <Suspense fallback={<HomeCatalogSkeleton />}>
+        <HomeCatalogContent />
+      </Suspense>
     </>
   );
 }

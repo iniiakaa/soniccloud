@@ -1359,7 +1359,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     (targetKind: PlayerSurfaceKind): PlayerRectSnapshot | null => {
       const snap = lastSurfaceRectsRef.current;
       if (!snap || snap.kind === targetKind) return null;
-      if (Date.now() - snap.capturedAt > 1500) return null;
       lastSurfaceRectsRef.current = null;
       return snap;
     },
